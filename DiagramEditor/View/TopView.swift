@@ -13,7 +13,7 @@ struct TopView: View {
 
     @State private var viewStatus: SidebarView.ViewStatus = .none
 
-    private let diagramViewState = DiagramViewState()
+    @State private var diagramViewState = DiagramViewState()
 
     var body: some View {
         NavigationSplitView {
@@ -51,9 +51,11 @@ struct TopView: View {
                 .padding(3)
             case let .diagram(timetable):
                 DiagramView(
+                    route: document.route,
                     timetable: timetable,
                     diagramViewState: diagramViewState
                 )
+                .id(viewStatus)
                 .padding(3)
             }
         }
@@ -71,12 +73,8 @@ struct TopView: View {
                     }
                 }
                 ToolbarItemGroup {
-                    let easeOutAnimation: Animation = .easeOut(duration: 0.3)
-
                     Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.hScale *= 2
-                        }
+                        diagramViewState.scale = diagramViewState.scale.scaled(horizontally: 2)
                     } label: {
                         Label(
                             "IncreaseWidth",
@@ -85,9 +83,7 @@ struct TopView: View {
                     }
 
                     Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.hScale = max(1, diagramViewState.hScale / 2)
-                        }
+                        diagramViewState.scale = diagramViewState.scale.scaled(horizontally: 0.5)
                     } label: {
                         Label(
                             "DecreaseWidth",
@@ -96,9 +92,7 @@ struct TopView: View {
                     }
 
                     Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.vScale *= 2
-                        }
+                        diagramViewState.scale = diagramViewState.scale.scaled(vertically: 2)
                     } label: {
                         Label(
                             "IncreaseHeight",
@@ -107,9 +101,7 @@ struct TopView: View {
                     }
 
                     Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.vScale = max(1, diagramViewState.vScale / 2)
-                        }
+                        diagramViewState.scale = diagramViewState.scale.scaled(vertically: 0.5)
                     } label: {
                         Label(
                             "DecreaseHeight",
