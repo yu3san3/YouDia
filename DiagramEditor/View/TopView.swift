@@ -33,15 +33,21 @@ struct TopView: View {
                 Text("列車種別ビュー")
             case let .downTimetable(trains):
                 TimeTableView(
+                    stations: document.stations,
                     trains: trains,
+                    trainTypes: document.route.trainTypes,
                     direction: .down
                 )
+                .id(viewStatus)
                 .padding(3)
             case let .upTimetable(trains):
                 TimeTableView(
+                    stations: document.stations,
                     trains: trains,
+                    trainTypes: document.route.trainTypes,
                     direction: .up
                 )
+                .id(viewStatus)
                 .padding(3)
             case let .diagram(timetable):
                 DiagramView(
