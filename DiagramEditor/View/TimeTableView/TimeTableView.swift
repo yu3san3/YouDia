@@ -7,57 +7,39 @@
 
 import OuDiaKit
 import SwiftUI
-import SyncedScrollView
 
 struct TimeTableView: View {
+    let stations: [Station]
     let trains: [Train]
+    let trainTypes: [TrainType]
     let direction: TrainDirection
 
-    var body: some View {
-        SyncedScrollView {
-            TimetableTrainSchedulesView(trains: trains)
-        } vSyncedContent: {
-            TimetableStationsView(direction: direction)
-                .frame(width: Const.Timetable.stationWidth)
-        } hSyncedContent: {
-            TimetableTrainInfosView(trains: trains)
-                .frame(
-                    height: Const.Timetable.timetableHeight * 2 + Const.Timetable.trainNameHeight
-                )
-        } topLeftContent: {
-            TopLeftCell()
-                .frame(width: Const.Timetable.stationWidth)
-        }
+    @State private var grid: TimetableGrid?
+
+    private var gridInput: TimetableGrid.Input {
+        .init(
+            stations: stations,
+            trains: trains,
+            trainTypes: trainTypes,
+            direction: direction
+        )
     }
 
-    private struct TopLeftCell: View {
-        var body: some View {
-            VStack(spacing: 0) {
-                Group {
-                    Group {
-                        Text("TrainNumber")
-
-                        Text("TrainType")
-                    }
-                    .frame(
-                        width: Const.Timetable.stationWidth,
-                        height: Const.Timetable.timetableHeight
-                    )
-
-                    VStack {
-                        VText(resource: "TrainName")
-                            .padding(3)
-
-                        Spacer()
-                    }
-                    .frame(
-                        width: Const.Timetable.stationWidth,
-                        height: Const.Timetable.trainNameHeight
-                    )
-                }
-                .font(.caption)
-                .border(Const.Timetable.topLeftCellColor)
+    var body: some View {
+        ZStack {
+            if let grid {
+                FrozenHeaderCanvas(
+                    content: TimetableCanvasContent(grid: grid)
+                )
+            } else {
+                ProgressView()
             }
+        }
+        .task(id: gridInput) {
+            let grid = await TimetableGrid.make(gridInput)
+            guard !Task.isCancelled else { return }
+
+            self.grid = grid
         }
     }
 }
@@ -65,5 +47,10 @@ struct TimeTableView: View {
 #Preview {
     let route = OuDiaDiagram.sample.route
 
-    TimeTableView(trains: route.timetables[0].down.trains, direction: .down)
+    TimeTableView(
+        stations: route.stations,
+        trains: route.timetables[0].down.trains,
+        trainTypes: route.trainTypes,
+        direction: .down
+    )
 }

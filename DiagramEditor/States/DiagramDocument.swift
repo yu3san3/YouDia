@@ -30,10 +30,6 @@ final class DiagramDocument {
     init(oudiaDiagram diagram: OuDiaDiagram = .sample) {
         self.diagram = diagram
     }
-
-    func trainType(at index: Int) -> TrainType {
-        route.trainTypes[index]
-    }
 }
 
 extension DiagramDocument: ReferenceFileDocument {

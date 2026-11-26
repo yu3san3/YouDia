@@ -7,55 +7,67 @@
 
 import OuDiaKit
 import SwiftUI
-import SyncedScrollView
 
 struct DiagramView: View {
-    @Environment(\.document) private var document
-
+    let route: Route
     let timetable: Timetable
     let diagramViewState: DiagramViewState
 
+    @State private var geometry: DiagramGeometry?
+
+    private var geometryInput: DiagramGeometry.Input {
+        .init(
+            route: route,
+            timetable: timetable
+        )
+    }
+
     var body: some View {
-        SyncedScrollView {
-            ZStack {
-                DiagramGridLineView(diagramViewState: diagramViewState)
+        ZStack {
+            if let geometry {
+                let content = DiagramCanvasContent(
+                    geometry: geometry,
+                    scale: diagramViewState.scale,
+                    shownDirections: diagramViewState.shownDirections,
+                    emphasizedTrainIDs: diagramViewState.emphasizedTrainIDs
+                )
 
-                if diagramViewState.isShowDown {
-                    DiagramLinesView(
-                        entries: diagramViewState.downDiagramEntries,
-                        vScale: diagramViewState.vScale,
-                        hScale: diagramViewState.hScale,
-                        viewWidth: diagramViewState.viewSize.width
-                    )
-                }
-
-                if diagramViewState.isShowUp {
-                    DiagramLinesView(
-                        entries: diagramViewState.upDiagramEntries,
-                        vScale: diagramViewState.vScale,
-                        hScale: diagramViewState.hScale,
-                        viewWidth: diagramViewState.viewSize.width
-                    )
-                }
+                FrozenHeaderCanvas(
+                    content: content,
+                    onMagnify: { factor in
+                        diagramViewState.scale = diagramViewState.scale.scaled(
+                            horizontally: factor,
+                            vertically: factor
+                        )
+                    },
+                    onTapBody: { point in
+                        diagramViewState.selectedTrainID = content.trainID(at: point)
+                    },
+                    onHoverBody: { point in
+                        diagramViewState.updateHoveredTrainID(point.flatMap(content.trainID))
+                    }
+                )
+            } else {
+                ProgressView()
             }
-        } vSyncedContent: {
-            DiagramStationsView(diagramViewState: diagramViewState)
-                .frame(width: Const.Diagram.stationWidth)
-        } hSyncedContent: {
-            DiagramTimesView(scale: diagramViewState.hScale)
-                .frame(height: Const.Diagram.timeHight)
-        } topLeftContent: {
-            EmptyView()
         }
-        .onAppear {
-            diagramViewState.setup(timetable: timetable, document: document)
+        .task(id: geometryInput) {
+            let geometry = await DiagramGeometry.make(geometryInput)
+            guard !Task.isCancelled else { return }
+
+            self.geometry = geometry
         }
     }
 }
 
 #Preview {
-    DiagramView(
-        timetable: OuDiaDiagram.sample.route.timetables[0],
-        diagramViewState: .init()
+    let diagramViewState = DiagramViewState()
+    diagramViewState.isShowDown = true
+    diagramViewState.isShowUp = true
+
+    return DiagramView(
+        route: OuDiaDiagram.sample.route,
+        timetable: OuDiaDiagram.sample.route.timetables[1],
+        diagramViewState: diagramViewState
     )
 }

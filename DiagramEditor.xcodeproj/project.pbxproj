@@ -8,8 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		EBF334A72A6913A20099EE4E /* DiagramEditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF334A62A6913A20099EE4E /* DiagramEditorTests.swift */; };
-		EF2E1ADD2D72FEBF008825E0 /* SyncedScrollView in Frameworks */ = {isa = PBXBuildFile; productRef = EF2E1ADC2D72FEBF008825E0 /* SyncedScrollView */; };
 		EF38A2A12D637130001A6C9B /* OuDiaKit in Frameworks */ = {isa = PBXBuildFile; productRef = EF38A2A02D637130001A6C9B /* OuDiaKit */; };
+		EF5A10002EC0000000000002 /* View/DiagramView/DiagramGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10002EC0000000000001 /* View/DiagramView/DiagramGeometryTests.swift */; };
+		EF5A10012EC0000000000002 /* View/TimeTableView/TimetableGridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10012EC0000000000001 /* View/TimeTableView/TimetableGridTests.swift */; };
+		EF5A10022EC0000000000002 /* View/Components/FrozenHeaderCanvas/FrozenHeaderLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10022EC0000000000001 /* View/Components/FrozenHeaderCanvas/FrozenHeaderLayoutTests.swift */; };
+		EF5A10032EC0000000000002 /* View/Components/FrozenHeaderCanvas/UniformSpacingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10032EC0000000000001 /* View/Components/FrozenHeaderCanvas/UniformSpacingTests.swift */; };
+		EF5A10042EC0000000000002 /* View/DiagramView/DiagramScaleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10042EC0000000000001 /* View/DiagramView/DiagramScaleTests.swift */; };
+		EF5A10052EC0000000000002 /* Extensions/Color.Resolved+ContrastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10052EC0000000000001 /* Extensions/Color.Resolved+ContrastTests.swift */; };
+		EF5A10072EC0000000000002 /* View/DiagramView/DiagramTrainDrawerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5A10072EC0000000000001 /* View/DiagramView/DiagramTrainDrawerTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,6 +32,13 @@
 		EBD863D2293B6E97002D835D /* DiagramEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiagramEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiagramEditorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBF334A62A6913A20099EE4E /* DiagramEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagramEditorTests.swift; sourceTree = "<group>"; };
+		EF5A10002EC0000000000001 /* View/DiagramView/DiagramGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/DiagramView/DiagramGeometryTests.swift; sourceTree = "<group>"; };
+		EF5A10012EC0000000000001 /* View/TimeTableView/TimetableGridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/TimeTableView/TimetableGridTests.swift; sourceTree = "<group>"; };
+		EF5A10022EC0000000000001 /* View/Components/FrozenHeaderCanvas/FrozenHeaderLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/Components/FrozenHeaderCanvas/FrozenHeaderLayoutTests.swift; sourceTree = "<group>"; };
+		EF5A10032EC0000000000001 /* View/Components/FrozenHeaderCanvas/UniformSpacingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/Components/FrozenHeaderCanvas/UniformSpacingTests.swift; sourceTree = "<group>"; };
+		EF5A10042EC0000000000001 /* View/DiagramView/DiagramScaleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/DiagramView/DiagramScaleTests.swift; sourceTree = "<group>"; };
+		EF5A10052EC0000000000001 /* Extensions/Color.Resolved+ContrastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Extensions/Color.Resolved+ContrastTests.swift"; sourceTree = "<group>"; };
+		EF5A10072EC0000000000001 /* View/DiagramView/DiagramTrainDrawerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/DiagramView/DiagramTrainDrawerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -47,7 +60,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EF2E1ADD2D72FEBF008825E0 /* SyncedScrollView in Frameworks */,
 				EF38A2A12D637130001A6C9B /* OuDiaKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -84,6 +96,13 @@
 			isa = PBXGroup;
 			children = (
 				EBF334A62A6913A20099EE4E /* DiagramEditorTests.swift */,
+				EF5A10002EC0000000000001 /* View/DiagramView/DiagramGeometryTests.swift */,
+				EF5A10012EC0000000000001 /* View/TimeTableView/TimetableGridTests.swift */,
+				EF5A10022EC0000000000001 /* View/Components/FrozenHeaderCanvas/FrozenHeaderLayoutTests.swift */,
+				EF5A10032EC0000000000001 /* View/Components/FrozenHeaderCanvas/UniformSpacingTests.swift */,
+				EF5A10072EC0000000000001 /* View/DiagramView/DiagramTrainDrawerTests.swift */,
+				EF5A10052EC0000000000001 /* Extensions/Color.Resolved+ContrastTests.swift */,
+				EF5A10042EC0000000000001 /* View/DiagramView/DiagramScaleTests.swift */,
 			);
 			path = DiagramEditorTests;
 			sourceTree = "<group>";
@@ -160,7 +179,6 @@
 			mainGroup = EBD863C9293B6E97002D835D;
 			packageReferences = (
 				EF38A29F2D637130001A6C9B /* XCRemoteSwiftPackageReference "OuDiaKit" */,
-				EF2E1ADB2D72FEBF008825E0 /* XCRemoteSwiftPackageReference "SyncedScrollView" */,
 			);
 			productRefGroup = EBD863D3293B6E97002D835D /* Products */;
 			projectDirPath = "";
@@ -202,6 +220,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				EBF334A72A6913A20099EE4E /* DiagramEditorTests.swift in Sources */,
+				EF5A10002EC0000000000002 /* View/DiagramView/DiagramGeometryTests.swift in Sources */,
+				EF5A10012EC0000000000002 /* View/TimeTableView/TimetableGridTests.swift in Sources */,
+				EF5A10022EC0000000000002 /* View/Components/FrozenHeaderCanvas/FrozenHeaderLayoutTests.swift in Sources */,
+				EF5A10032EC0000000000002 /* View/Components/FrozenHeaderCanvas/UniformSpacingTests.swift in Sources */,
+				EF5A10072EC0000000000002 /* View/DiagramView/DiagramTrainDrawerTests.swift in Sources */,
+				EF5A10052EC0000000000002 /* Extensions/Color.Resolved+ContrastTests.swift in Sources */,
+				EF5A10042EC0000000000002 /* View/DiagramView/DiagramScaleTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -498,14 +523,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		EF2E1ADB2D72FEBF008825E0 /* XCRemoteSwiftPackageReference "SyncedScrollView" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/yu3san3/SyncedScrollView.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
-			};
-		};
 		EF38A29F2D637130001A6C9B /* XCRemoteSwiftPackageReference "OuDiaKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/yu3san3/OuDiaKit.git";
@@ -517,11 +534,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		EF2E1ADC2D72FEBF008825E0 /* SyncedScrollView */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = EF2E1ADB2D72FEBF008825E0 /* XCRemoteSwiftPackageReference "SyncedScrollView" */;
-			productName = SyncedScrollView;
-		};
 		EF38A2A02D637130001A6C9B /* OuDiaKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = EF38A29F2D637130001A6C9B /* XCRemoteSwiftPackageReference "OuDiaKit" */;

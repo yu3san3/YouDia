@@ -1,0 +1,270 @@
+import CoreGraphics
+import OuDiaKit
+import SwiftUI
+
+struct DiagramCanvasContent: FrozenHeaderCanvasContent {
+    private enum Const {
+        static let stationColumnWidth: CGFloat = 70
+        static let timeRowHeight: CGFloat = 20
+        static let fontSize: CGFloat = 12
+        static let textPadding: CGFloat = 2
+        static let stationLineWidth: CGFloat = 1.2
+        static let timeRowBorderWidth: CGFloat = 1
+        static let gridColor = Color.gray.opacity(0.5)
+        static let minimumGridSpacing: CGFloat = 4
+        static let minutesPerHour = 60
+    }
+
+    let loopsHorizontally = true
+
+    private let geometry: DiagramGeometry
+    private let coordinates: DiagramCoordinates
+    private let trainDrawer: DiagramTrainDrawer
+    private let textRenderer: CanvasTextRenderer
+
+    private var scale: DiagramScale { coordinates.scale }
+
+    var bodySize: CGSize {
+        .init(
+            width: coordinates.dayWidth,
+            height: geometry.totalDistance * scale.vertical + DiagramCoordinates.verticalPadding * 2
+        )
+    }
+
+    var rowHeaderWidth: CGFloat { Const.stationColumnWidth }
+
+    var columnHeaderHeight: CGFloat { Const.timeRowHeight }
+
+    init(
+        geometry: DiagramGeometry,
+        scale: DiagramScale,
+        shownDirections: Set<TrainDirection>,
+        emphasizedTrainIDs: Set<Train.ID>
+    ) {
+        let coordinates = DiagramCoordinates(scale: scale)
+
+        self.geometry = geometry
+        self.coordinates = coordinates
+        self.trainDrawer = .init(
+            geometry: geometry,
+            coordinates: coordinates,
+            shownDirections: shownDirections,
+            emphasizedTrainIDs: emphasizedTrainIDs
+        )
+        self.textRenderer = .init(fontSize: Const.fontSize)
+    }
+
+    func draw(
+        _ region: FrozenHeaderRegion,
+        in visibleRect: CGRect,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        switch region {
+        case .corner:
+            break
+        case .columnHeader:
+            drawTimes(
+                in: visibleRect,
+                context: context,
+                environment: environment
+            )
+        case .rowHeader:
+            drawStations(
+                in: visibleRect,
+                context: context,
+                environment: environment
+            )
+        case .body:
+            drawGrid(
+                in: visibleRect,
+                context: context,
+                environment: environment
+            )
+            trainDrawer.draw(
+                in: visibleRect,
+                context: context,
+                environment: environment
+            )
+        }
+    }
+
+    /// `point` は本体の座標
+    func trainID(at point: CGPoint) -> Train.ID? {
+        trainDrawer.trainID(at: point)
+    }
+
+    private func drawTimes(
+        in visibleRect: CGRect,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        let hourWidth = CGFloat(Const.minutesPerHour) * scale.horizontal
+        let visibleHours = UniformSpacing(spacing: hourWidth).indices(
+            in: visibleRect.minX...visibleRect.maxX,
+            through: Int(DiagramGeometry.minutesPerDay) / Const.minutesPerHour
+        )
+        let textColor = Color.primary.resolve(in: environment).cgColor
+
+        for hour in visibleHours {
+            let labelRect = CGRect(
+                x: CGFloat(hour) * hourWidth + Const.textPadding,
+                y: 0,
+                width: hourWidth - Const.textPadding * 2,
+                height: Const.timeRowHeight
+            )
+            textRenderer.draw(
+                String(hour),
+                in: labelRect,
+                alignment: .leading,
+                color: textColor,
+                context: context
+            )
+        }
+
+        let borderY = Const.timeRowHeight - Const.timeRowBorderWidth / 2
+        context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
+        context.setLineWidth(Const.timeRowBorderWidth)
+        context.strokeLineSegments(between: [
+            .init(x: visibleRect.minX, y: borderY),
+            .init(x: visibleRect.maxX, y: borderY),
+        ])
+    }
+
+    private func drawStations(
+        in visibleRect: CGRect,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        let labelHeight = DiagramCoordinates.verticalPadding
+        let textColor = Color.primary.resolve(in: environment).cgColor
+
+        context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
+        context.setLineWidth(Const.stationLineWidth)
+        for station in geometry.stations {
+            let lineY = coordinates.y(ofDistance: station.distance)
+            let labelRect = CGRect(
+                x: Const.textPadding,
+                y: lineY - labelHeight,
+                width: Const.stationColumnWidth - Const.textPadding * 2,
+                height: labelHeight
+            )
+            guard labelRect.intersects(visibleRect) else { continue }
+
+            textRenderer.draw(
+                station.name,
+                in: labelRect,
+                alignment: .leading,
+                color: textColor,
+                context: context
+            )
+            context.strokeLineSegments(between: [
+                .init(x: 0, y: lineY),
+                .init(x: Const.stationColumnWidth, y: lineY),
+            ])
+        }
+    }
+
+    private func drawGrid(
+        in visibleRect: CGRect,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
+
+        let stationLineSegments = geometry.stations.flatMap { station in
+            let lineY = coordinates.y(ofDistance: station.distance)
+            return [
+                CGPoint(x: visibleRect.minX, y: lineY),
+                CGPoint(x: visibleRect.maxX, y: lineY),
+            ]
+        }
+        context.setLineWidth(Const.stationLineWidth)
+        context.setLineDash(
+            phase: 0,
+            lengths: []
+        )
+        context.strokeLineSegments(between: stationLineSegments)
+
+        let gridTopY = DiagramCoordinates.verticalPadding
+        let visibleTopY = max(gridTopY, visibleRect.minY)
+        let visibleBottomY = min(
+            coordinates.y(ofDistance: geometry.totalDistance), visibleRect.maxY)
+        guard visibleTopY < visibleBottomY else { return }
+
+        let visibleMinutes = UniformSpacing(spacing: scale.horizontal).indices(
+            in: visibleRect.minX...visibleRect.maxX,
+            through: Int(DiagramGeometry.minutesPerDay)
+        )
+        for style in GridLineStyle.allCases {
+            let spacing = CGFloat(style.intervalMinutes) * scale.horizontal
+            guard spacing >= Const.minimumGridSpacing else { continue }
+
+            let dashPeriod = style.dash.reduce(0, +)
+            let dashAlignedTopY =
+                dashPeriod > 0
+                ? gridTopY + ((visibleTopY - gridTopY) / dashPeriod).rounded(.down) * dashPeriod
+                : visibleTopY
+            let segments =
+                visibleMinutes
+                .filter { style == GridLineStyle(minute: $0) }
+                .flatMap { minute in
+                    let x = CGFloat(minute) * scale.horizontal
+                    return [
+                        CGPoint(x: x, y: dashAlignedTopY),
+                        CGPoint(x: x, y: visibleBottomY),
+                    ]
+                }
+            context.setLineWidth(style.lineWidth)
+            context.setLineDash(
+                phase: 0,
+                lengths: style.dash
+            )
+            context.strokeLineSegments(between: segments)
+        }
+        context.setLineDash(
+            phase: 0,
+            lengths: []
+        )
+    }
+}
+
+private enum GridLineStyle: CaseIterable {
+    case hour
+    case halfHour
+    case tenMinutes
+    case twoMinutes
+
+    var intervalMinutes: Int {
+        switch self {
+        case .hour: 60
+        case .halfHour: 30
+        case .tenMinutes: 10
+        case .twoMinutes: 2
+        }
+    }
+
+    var lineWidth: CGFloat {
+        switch self {
+        case .hour: 2
+        case .halfHour: 1.5
+        case .tenMinutes: 1.2
+        case .twoMinutes: 0.5
+        }
+    }
+
+    var dash: [CGFloat] {
+        switch self {
+        case .hour, .halfHour: DiagramLineStyle.solid.dash
+        case .tenMinutes, .twoMinutes: DiagramLineStyle.dashed.dash
+        }
+    }
+
+    /// `minute` に引く縦線のうち、最も太い種類。縦線を引かない分は `nil`
+    init?(minute: Int) {
+        let style = Self.allCases.first { minute.isMultiple(of: $0.intervalMinutes) }
+        guard let style else { return nil }
+
+        self = style
+    }
+}

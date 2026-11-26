@@ -9,15 +9,6 @@
         "branch" : "develop",
         "revision" : "a7ab25831f4270bce4af5c0d417e0b7c156583fb"
       }
-    },
-    {
-      "identity" : "syncedscrollview",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/yu3san3/SyncedScrollView.git",
-      "state" : {
-        "revision" : "313ef63ce5313983605d9154e8b244c8309cf922",
-        "version" : "1.0.1"
-      }
     }
   ],
   "version" : 3
