@@ -1,5 +1,5 @@
 import CoreGraphics
-import OuDiaKit
+import DiagramCore
 import SwiftUI
 
 struct DiagramCanvasContent: FrozenHeaderCanvasContent {
@@ -22,8 +22,6 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     private let trainDrawer: DiagramTrainDrawer
     private let textRenderer: CanvasTextRenderer
 
-    private var scale: DiagramScale { coordinates.scale }
-
     var bodySize: CGSize {
         .init(
             width: coordinates.dayWidth,
@@ -34,6 +32,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     var rowHeaderWidth: CGFloat { Const.stationColumnWidth }
 
     var columnHeaderHeight: CGFloat { Const.timeRowHeight }
+
+    var scale: DiagramScale { coordinates.scale }
 
     init(
         geometry: DiagramGeometry,
@@ -90,8 +90,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     }
 
     /// `point` は本体の座標
-    func trainID(at point: CGPoint) -> Train.ID? {
-        trainDrawer.trainID(at: point)
+    func hitTarget(at point: CGPoint) -> DiagramHitTarget? {
+        trainDrawer.hitTarget(at: point)
     }
 
     private func drawTimes(
@@ -189,7 +189,9 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         let gridTopY = DiagramCoordinates.verticalPadding
         let visibleTopY = max(gridTopY, visibleRect.minY)
         let visibleBottomY = min(
-            coordinates.y(ofDistance: geometry.totalDistance), visibleRect.maxY)
+            coordinates.y(ofDistance: geometry.totalDistance),
+            visibleRect.maxY
+        )
         guard visibleTopY < visibleBottomY else { return }
 
         let visibleMinutes = UniformSpacing(spacing: scale.horizontal).indices(
@@ -255,8 +257,8 @@ private enum GridLineStyle: CaseIterable {
 
     var dash: [CGFloat] {
         switch self {
-        case .hour, .halfHour: DiagramLineStyle.solid.dash
-        case .tenMinutes, .twoMinutes: DiagramLineStyle.dashed.dash
+        case .hour, .halfHour: []
+        case .tenMinutes, .twoMinutes: TrainType.LineStyle.dashed.dashPattern
         }
     }
 

@@ -1,13 +1,13 @@
 {
-  "originHash" : "5f6c98000d8e07305b900a7c1043a2a408ebc920f5bd7f5ded378448728e2344",
+  "originHash" : "977ea03975c9dbc3f83c3bc4c2427861994a716b4cf0bd6d25d318d7ab7306a0",
   "pins" : [
     {
       "identity" : "oudiakit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/yu3san3/OuDiaKit.git",
       "state" : {
-        "branch" : "develop",
-        "revision" : "a7ab25831f4270bce4af5c0d417e0b7c156583fb"
+        "branch" : "feature/lossless-file-format",
+        "revision" : "990efdcd812f5ae799de327dbf2bef2861bc9e2e"
       }
     }
   ],

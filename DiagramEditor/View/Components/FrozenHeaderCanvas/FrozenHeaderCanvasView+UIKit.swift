@@ -6,10 +6,11 @@
         private let scrollView = UIScrollView()
         private let canvasView: CanvasView
         private var magnificationAnchor: CGPoint?
+        private var revealRequest: CanvasRevealRequest?
 
         var onMagnify: ((CGFloat) -> Void)?
-        var onTapBody: ((CGPoint) -> Void)?
-        var onHoverBody: ((CGPoint?) -> Void)?
+        var onPointerEvent: ((CanvasPointerEvent) -> Void)?
+        var onHover: ((CanvasLocation?) -> Void)?
 
         override init(frame: CGRect) {
             canvasView = .init(scrollView: scrollView)
@@ -61,7 +62,8 @@
 
         func update(
             content: any FrozenHeaderCanvasContent,
-            environment: EnvironmentValues
+            environment: EnvironmentValues,
+            revealRequest: CanvasRevealRequest?
         ) {
             let previousBodySize = canvasView.content?.bodySize
             let anchor = magnificationAnchor
@@ -72,6 +74,26 @@
             layoutScrollContent(
                 previousBodySize: previousBodySize,
                 anchor: anchor
+            )
+            updateRevealRequest(revealRequest)
+        }
+
+        private func updateRevealRequest(_ newRevealRequest: CanvasRevealRequest?) {
+            guard newRevealRequest != revealRequest else { return }
+
+            revealRequest = newRevealRequest
+            guard
+                let newRevealRequest,
+                let content = canvasView.content
+            else { return }
+
+            let layout = FrozenHeaderLayout(
+                viewSize: bounds.size,
+                content: content
+            )
+            scrollView.contentOffset = layout.offset(
+                revealing: newRevealRequest.bodyRect,
+                from: scrollView.contentOffset
             )
         }
 
@@ -132,29 +154,35 @@
         }
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
-            let point = bodyPoint(at: recognizer.location(in: self))
-            guard let point else { return }
+            let location = canvasLocation(at: recognizer.location(in: self))
+            guard let location else { return }
 
-            onTapBody?(point)
+            onPointerEvent?(
+                .click(
+                    location,
+                    modifiers: [],
+                    clickCount: 1
+                )
+            )
         }
 
         @objc private func handleHover(_ recognizer: UIHoverGestureRecognizer) {
             switch recognizer.state {
             case .began, .changed:
-                onHoverBody?(bodyPoint(at: recognizer.location(in: self)))
+                onHover?(canvasLocation(at: recognizer.location(in: self)))
             default:
-                onHoverBody?(nil)
+                onHover?(nil)
             }
         }
 
-        private func bodyPoint(at location: CGPoint) -> CGPoint? {
+        private func canvasLocation(at location: CGPoint) -> CanvasLocation? {
             guard let content = canvasView.content else { return nil }
 
             return FrozenHeaderLayout(
                 viewSize: bounds.size,
                 content: content
             )
-            .bodyPoint(
+            .canvasLocation(
                 at: location,
                 offset: scrollView.contentOffset
             )
@@ -179,7 +207,8 @@
         }
 
         override func draw(_ rect: CGRect) {
-            guard let context = UIGraphicsGetCurrentContext() else { return }
+            let context = UIGraphicsGetCurrentContext()
+            guard let context else { return }
 
             let backgroundColor = FrozenHeaderCanvas.backgroundColor.resolve(in: environment)
             context.setFillColor(backgroundColor.cgColor)

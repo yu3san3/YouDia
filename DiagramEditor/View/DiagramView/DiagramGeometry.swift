@@ -1,5 +1,5 @@
 import CoreGraphics
-import OuDiaKit
+import DiagramCore
 import SwiftUI
 
 /// ダイアグラムに描く駅と列車の位置。拡大率を掛ける前の値を持つ。
@@ -10,32 +10,29 @@ struct DiagramGeometry: Sendable {
 
     let stations: [StationMark]
     let trainPaths: [TrainPath]
-    /// 列車種別の番号ごとの線の見た目
     let lineStyles: [LineStyle]
 
     var totalDistance: CGFloat {
         stations.last?.distance ?? 0
     }
 
-    /// `distancesBetweenStations` の要素数が駅数 - 1 に満たない場合、足りない区間の距離を 1 として扱う。
     init(
         stations: [Station],
         trains: [Train],
         trainTypes: [TrainType],
-        distancesBetweenStations: [Int]
+        spacing: StationSpacing
     ) {
-        let sectionCount = max(0, stations.count - 1)
-        let paddedDistances = (0..<sectionCount).map { index in
-            distancesBetweenStations.indices.contains(index) ? distancesBetweenStations[index] : 1
-        }
-        let distancesFromBaseStation = RouteDistancesCalculator.convertToDistancesFromBaseStation(
-            from: paddedDistances
+        let distances = spacing.minutesFromFirstStation.map { CGFloat($0) }
+        let distanceByStationID = Dictionary(
+            uniqueKeysWithValues: zip(stations.map(\.id), distances)
         )
-        .prefix(stations.count)
-        .map { CGFloat($0) }
+        let typeIndexByID = Dictionary(
+            uniqueKeysWithValues: trainTypes.enumerated().map { ($1.id, $0) }
+        )
 
-        self.stations = zip(stations, distancesFromBaseStation).map { station, distance in
+        self.stations = zip(stations, distances).map { station, distance in
             .init(
+                id: station.id,
                 name: station.name,
                 distance: distance
             )
@@ -43,29 +40,26 @@ struct DiagramGeometry: Sendable {
         self.trainPaths = trains.map { train in
             .init(
                 train: train,
-                distancesFromBaseStation: distancesFromBaseStation
+                orderedStations: Route.stations(stations, inOrderOf: train.direction),
+                distanceByStationID: distanceByStationID,
+                typeIndex: typeIndexByID[train.trainTypeID] ?? trainTypes.count
             )
         }
         self.lineStyles = trainTypes.map { trainType in
             .init(
-                color: trainType.diagramLineColor,
-                dash: trainType.diagramLineStyle.dash
+                color: Color(trainType.diagramLineColor),
+                dash: trainType.diagramLineStyle.dashPattern,
+                isBold: trainType.isDiagramLineBold
             )
         }
     }
 
-    /// 路線の全ダイヤから駅間の距離を求め、`input.timetable` の列車の位置を計算する。
     static func make(_ input: Input) async -> DiagramGeometry {
-        let distancesBetweenStations =
-            await RouteDistancesCalculator.calculateDistancesBetweenStations(
-                for: input.route.timetables
-            )
-
-        return .init(
+        .init(
             stations: input.route.stations,
-            trains: input.timetable.down.trains + input.timetable.up.trains,
+            trains: input.route.timetable(with: input.timetableID)?.allTrains ?? [],
             trainTypes: input.route.trainTypes,
-            distancesBetweenStations: distancesBetweenStations
+            spacing: input.spacing ?? StationSpacing(route: input.route)
         )
     }
 }
@@ -73,10 +67,13 @@ struct DiagramGeometry: Sendable {
 extension DiagramGeometry {
     struct Input: Equatable, Sendable {
         let route: Route
-        let timetable: Timetable
+        let timetableID: Timetable.ID
+        /// `nil` なら `route` から求める。
+        var spacing: StationSpacing?
     }
 
     struct StationMark: Sendable {
+        let id: Station.ID
         let name: String
         let distance: CGFloat
     }
@@ -88,6 +85,7 @@ extension DiagramGeometry {
         let typeIndex: Int
         /// 列車番号・列車名・号数をつなげた文字列
         let label: String
+        let visits: [Visit]
         /// 0 時をまたぐ箇所で分けた折れ線
         let polylines: [Polyline]
         /// 停車時間が 1 分未満の途中駅の位置
@@ -95,35 +93,42 @@ extension DiagramGeometry {
 
         init(
             train: Train,
-            distancesFromBaseStation: [CGFloat]
+            orderedStations: [Station],
+            distanceByStationID: [Station.ID: CGFloat],
+            typeIndex: Int
         ) {
-            let distances = distancesFromBaseStation.reversed(shouldReverse: train.direction == .up)
-            let timedVisits = zip(distances, train.schedule).compactMap { distance, scheduleEntry in
-                TimedVisit(
+            let visits = orderedStations.compactMap { station -> Visit? in
+                guard
+                    let distance = distanceByStationID[station.id],
+                    let stationTime = train.stationTimes[station.id]
+                else { return nil }
+
+                return .init(
+                    stationID: station.id,
                     distance: distance,
-                    scheduleEntry: scheduleEntry
+                    stationTime: stationTime
                 )
             }
-            let points = timedVisits.flatMap { visit in
-                visit.minutes.map { CGPoint(x: CGFloat($0), y: visit.distance) }
+            let points = visits.flatMap { visit in
+                visit.minutes.map { CGPoint(x: $0, y: visit.distance) }
             }
-            let tripNumber = train.suffixNumber.map { "\($0)号" }
+            let tripNumber = train.suffixNumber.isEmpty ? "" : "\(train.suffixNumber)号"
 
             id = train.id
             direction = train.direction
-            typeIndex = train.typeIndex
+            self.typeIndex = typeIndex
             label = [train.number, train.name, tripNumber]
-                .compactMap { $0 }
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
+            self.visits = visits
             polylines = Self.splitAtMidnight(points)
             stopMarks =
-                timedVisits
+                visits
                 .dropFirst()
                 .dropLast()
                 .filter { $0.isStop && Set($0.minutes).count == 1 }
                 .compactMap { visit in
-                    visit.minutes.first.map { CGPoint(x: CGFloat($0), y: visit.distance) }
+                    visit.minutes.first.map { CGPoint(x: $0, y: visit.distance) }
                 }
         }
 
@@ -147,24 +152,29 @@ extension DiagramGeometry {
         }
     }
 
-    private struct TimedVisit {
+    struct Visit: Sendable {
+        let stationID: Station.ID
         let distance: CGFloat
         let isStop: Bool
-        /// 着時刻と発時刻のうち、記録されたもの
-        let minutes: [Int]
+        let minutes: [CGFloat]
 
         init?(
+            stationID: Station.ID,
             distance: CGFloat,
-            scheduleEntry: ScheduleEntry
+            stationTime: StationTime
         ) {
-            let isRunning =
-                scheduleEntry.arrivalStatus == .stop || scheduleEntry.arrivalStatus == .pass
-            let minutes = [scheduleEntry.$arrival, scheduleEntry.$departure].compactMap(
-                \.minutesFromMidnight)
-            guard isRunning, !minutes.isEmpty else { return nil }
+            let minutes = [stationTime.arrival, stationTime.departure].compactMap { time in
+                time.map { CGFloat($0.secondsSinceMidnight) / 60 }
+            }
+            let isRunning = stationTime.handling != .notGoThrough
+            guard
+                isRunning,
+                !minutes.isEmpty
+            else { return nil }
 
+            self.stationID = stationID
             self.distance = distance
-            self.isStop = scheduleEntry.arrivalStatus == .stop
+            self.isStop = stationTime.handling == .stop
             self.minutes = minutes
         }
     }
@@ -192,5 +202,6 @@ extension DiagramGeometry {
     struct LineStyle: Sendable {
         let color: Color
         let dash: [CGFloat]
+        let isBold: Bool
     }
 }

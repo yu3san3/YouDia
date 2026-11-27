@@ -5,63 +5,162 @@
 //  Created by 丹羽雄一朗 on 2023/12/03.
 //
 
-import OuDiaKit
+import DiagramCore
 import SwiftUI
 
 struct SidebarView: View {
-    enum ViewStatus: Hashable {
-        case none
-        case station
-        case trainType
-        case downTimetable(trains: [Train])
-        case upTimetable(trains: [Train])
-        case diagram(timetable: Timetable)
-    }
+    let route: Route
+
+    @Binding var selection: SidebarSelection?
 
     @Environment(\.document) private var document
+    @Environment(\.isDocumentEditable) private var isDocumentEditable
+    @Environment(\.undoManager) private var undoManager
 
-    @Binding var viewStatus: ViewStatus
+    @State private var renamingTimetableID: Timetable.ID?
 
     var body: some View {
-        List(selection: $viewStatus) {
-            DisclosureGroup("Route") {
-                NavigationLink(value: ViewStatus.station) {
-                    Text("Station")
-                }
+        List(selection: $selection) {
+            Section(route.name.isEmpty ? String(localized: "Route") : route.name) {
+                Label("RouteInfo", systemImage: "info.circle")
+                    .tag(SidebarSelection.routeInfo)
 
-                NavigationLink(value: ViewStatus.trainType) {
-                    Text("TrainType")
-                }
+                Label("Station", systemImage: "mappin.and.ellipse")
+                    .tag(SidebarSelection.stations)
 
-                DisclosureGroup("Dia") {
-                    ForEach(document.route.timetables) { timetable in
-                        DisclosureGroup(timetable.title) {
-                            NavigationLink(
-                                value: ViewStatus.downTimetable(trains: timetable.down.trains)
-                            ) {
-                                Text("DownTimetable")
+                Label("TrainType", systemImage: "tram")
+                    .tag(SidebarSelection.trainTypes)
+            }
+
+            Section("Dia") {
+                ForEach(route.timetables) { timetable in
+                    TimetableRow(
+                        timetable: timetable,
+                        isRenaming: renamingTimetableID == timetable.id,
+                        onRename: { newName in
+                            renamingTimetableID = nil
+                            rename(timetable.id, to: newName)
+                        }
+                    )
+                    .tag(SidebarSelection.timetable(timetable.id))
+                    .contextMenu {
+                        if isDocumentEditable {
+                            Button("RenameDia") {
+                                renamingTimetableID = timetable.id
                             }
 
-                            NavigationLink(
-                                value: ViewStatus.upTimetable(trains: timetable.up.trains)
-                            ) {
-                                Text("UpTimetable")
+                            Button("DuplicateDia") {
+                                duplicate(timetable)
                             }
 
-                            NavigationLink(
-                                value: ViewStatus.diagram(timetable: timetable)
-                            ) {
-                                Text("Diagram")
+                            Divider()
+
+                            Button("DeleteDia", role: .destructive) {
+                                remove(timetable.id)
                             }
+                            .disabled(route.timetables.count <= 1)
                         }
                     }
                 }
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            if isDocumentEditable {
+                HStack {
+                    Button(action: appendTimetable) {
+                        Label("AddDia", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderless)
+
+                    Spacer()
+                }
+                .padding(8)
+            }
+        }
+    }
+
+    private func appendTimetable() {
+        var newTimetableID: Timetable.ID?
+        document.edit("AddDia", undoManager: undoManager) { route in
+            newTimetableID = route.appendTimetable(named: String(localized: "NewDia"))
+        }
+        if let newTimetableID {
+            selection = .timetable(newTimetableID)
+            renamingTimetableID = newTimetableID
+        }
+    }
+
+    private func duplicate(_ timetable: Timetable) {
+        var newTimetableID: Timetable.ID?
+        try? document.edit("DuplicateDia", undoManager: undoManager) { route in
+            newTimetableID = try route.duplicateTimetable(
+                timetable.id,
+                named: String(localized: "CopyOf \(timetable.name)")
+            )
+        }
+        if let newTimetableID {
+            selection = .timetable(newTimetableID)
+        }
+    }
+
+    private func remove(_ timetableID: Timetable.ID) {
+        do {
+            try document.edit("DeleteDia", undoManager: undoManager) { route in
+                try route.removeTimetable(timetableID)
+            }
+        } catch {
+            return
+        }
+        if selection == .timetable(timetableID) {
+            selection = route.timetables.first { $0.id != timetableID }.map { .timetable($0.id) }
+        }
+    }
+
+    private func rename(
+        _ timetableID: Timetable.ID,
+        to name: String
+    ) {
+        try? document.edit("RenameDia", undoManager: undoManager) { route in
+            try route.renameTimetable(timetableID, to: name)
+        }
+    }
+
+    private struct TimetableRow: View {
+        let timetable: Timetable
+        let isRenaming: Bool
+        let onRename: (String) -> Void
+
+        @State private var draftName = ""
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            if isRenaming {
+                TextField("DiaName", text: $draftName)
+                    .focused($isFocused)
+                    .focusedValue(\.isEditingText, isFocused)
+                    .onAppear {
+                        draftName = timetable.name
+                        isFocused = true
+                    }
+                    .onSubmit {
+                        onRename(draftName)
+                    }
+                    .onChange(of: isFocused) {
+                        if !isFocused {
+                            onRename(draftName)
+                        }
+                    }
+            } else {
+                Label(timetable.name, systemImage: "calendar")
+            }
+        }
     }
 }
 
 #Preview {
-    SidebarView(viewStatus: .constant(.none))
+    SidebarView(
+        route: .sample,
+        selection: .constant(nil)
+    )
 }

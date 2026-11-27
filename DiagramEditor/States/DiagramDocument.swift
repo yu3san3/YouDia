@@ -5,7 +5,8 @@
 //  Created by 丹羽雄一朗 on 2022/12/03.
 //
 
-import OuDiaKit
+import DiagramCore
+import OuDiaRouteConversion
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -17,57 +18,82 @@ extension UTType {
 
 @Observable
 final class DiagramDocument {
-    private var diagram: OuDiaDiagram
+    private(set) var route: Route
 
-    var route: Route {
-        diagram.route
+    /// 読み込んだときの元のファイル。保存しても読み込み直さない。`.oud` には ID が無く、読み込み直すと今の `route` の ID と合わなくなるため。
+    private let file: OuDiaFile
+
+    init() {
+        (route, file) = OuDiaFile.makeNew()
     }
 
-    var stations: [Station] {
-        route.stations
+    private init(
+        route: Route,
+        file: OuDiaFile
+    ) {
+        self.route = route
+        self.file = file
     }
 
-    init(oudiaDiagram diagram: OuDiaDiagram = .sample) {
-        self.diagram = diagram
+    /// 変更が無い場合は、Undo に積まない。
+    func edit(
+        _ actionName: LocalizedStringResource,
+        undoManager: UndoManager?,
+        _ body: (inout Route) throws -> Void
+    ) rethrows {
+        var editedRoute = route
+        try body(&editedRoute)
+        guard editedRoute != route else { return }
+
+        replaceRoute(
+            with: editedRoute,
+            actionName: actionName,
+            undoManager: undoManager
+        )
+    }
+
+    private func replaceRoute(
+        with newRoute: Route,
+        actionName: LocalizedStringResource,
+        undoManager: UndoManager?
+    ) {
+        let previousRoute = route
+        undoManager?.registerUndo(withTarget: self) { document in
+            document.replaceRoute(
+                with: previousRoute,
+                actionName: actionName,
+                undoManager: undoManager
+            )
+        }
+        undoManager?.setActionName(String(localized: actionName))
+        route = newRoute
     }
 }
 
 extension DiagramDocument: ReferenceFileDocument {
-    // 開くことができるドキュメントのタイプを設定
     static var readableContentTypes: [UTType] { [.oudiaDocument] }
 
-    // ファイルの読み込み
     convenience init(configuration: ReadConfiguration) throws {
-        guard
-            let data = configuration.file.regularFileContents,
-            let string = String(data: data, encoding: .shiftJIS)
-        else {
-            // Shift-JIS以外の形式で保存されているファイルではエラーとなり開けない。
+        guard let data = configuration.file.regularFileContents else {
             throw CocoaError(.fileReadCorruptFile)
         }
 
-        let diagram = try OuDiaDiagramParser().parse(from: string)
-
-        self.init(oudiaDiagram: diagram)
+        let (route, file) = try OuDiaFile.read(data)
+        self.init(
+            route: route,
+            file: file
+        )
     }
 
-    // ドキュメントの現在の状態を表すスナップショットを作成
-    func snapshot(contentType: UTType) throws -> OuDiaDiagram {
-        diagram
+    func snapshot(contentType: UTType) throws -> Route {
+        route
     }
 
-    // ファイルの保存
     func fileWrapper(
-        snapshot: OuDiaDiagram,
+        snapshot: Route,
         configuration: WriteConfiguration
     ) throws -> FileWrapper {
-        let stringifier = OuDiaDiagramStringifier(fileTypeAppComment: "DiagramEditor v1.0.0-alpha")
-        let string = stringifier.stringify(snapshot)
-
-        guard let data = string.data(using: .shiftJIS) else {
-            throw CocoaError(.fileWriteFileExists)
-        }
-
+        let data = try file.data(writing: snapshot)
         return .init(regularFileWithContents: data)
     }
 }

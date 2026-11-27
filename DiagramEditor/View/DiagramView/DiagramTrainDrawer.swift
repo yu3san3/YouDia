@@ -1,5 +1,5 @@
 import CoreGraphics
-import OuDiaKit
+import DiagramCore
 import SwiftUI
 
 /// 同じ駅に同時に停車する列車の線が隠れないよう、停車中の横線を長い順に描いてから、走行中の線を描く。
@@ -7,11 +7,13 @@ struct DiagramTrainDrawer {
     private enum Const {
         static let lineWidth: CGFloat = 1
         static let emphasizedLineWidth: CGFloat = 2.5
+        static let boldLineWidthScale: CGFloat = 2
         static let minimumContrastRatio: Float = 4.5
         static let stopMarkRadius: CGFloat = 2.5
         static let labelFontSize: CGFloat = 11
         static let labelOffset = CGPoint(x: 4, y: -3)
         static let hitTolerance: CGFloat = 5
+        static let stationHitTolerance: CGFloat = 6
         /// 1 分あたりの横幅がこれより狭いと、丸印と列車名が重なって読めず、描く時間も長くなるため描かない。
         static let minimumHorizontalScaleForDetails: CGFloat = 4
     }
@@ -60,12 +62,14 @@ struct DiagramTrainDrawer {
                         against: background
                     )
                     .cgColor,
-                dash: style.dash
+                dash: style.dash,
+                lineWidthScale: style.isBold ? Const.boldLineWidthScale : 1
             )
         }
         let unknownTypeStyle = ResolvedLineStyle(
             color: Color.primary.resolve(in: environment).cgColor,
-            dash: []
+            dash: [],
+            lineWidthScale: 1
         )
         let style = { (trainPath: DiagramGeometry.TrainPath) in
             styles.indices.contains(trainPath.typeIndex)
@@ -158,6 +162,35 @@ struct DiagramTrainDrawer {
             .id
     }
 
+    /// `point` は本体の座標。
+    func hitTarget(at point: CGPoint) -> DiagramHitTarget? {
+        let trainID = trainID(at: point)
+        let trainPath = geometry.trainPaths.first { $0.id == trainID }
+        guard
+            let trainID,
+            let trainPath
+        else { return nil }
+
+        let stationDistances = trainPath.visits.flatMap { visit in
+            visit.minutes.flatMap { minute in
+                let stationPoint = coordinates.point(CGPoint(x: minute, y: visit.distance))
+                return dayShifts.map { shift in
+                    (
+                        stationID: visit.stationID,
+                        distance: hypot(stationPoint.x + shift - point.x, stationPoint.y - point.y)
+                    )
+                }
+            }
+        }
+        let nearestStation = stationDistances.min { $0.distance < $1.distance }
+        let isOnStation = nearestStation.map { $0.distance <= Const.stationHitTolerance } ?? false
+
+        return .init(
+            trainID: trainID,
+            stationID: isOnStation ? nearestStation?.stationID : nil
+        )
+    }
+
     /// 表示する向きの列車と、そのうち `rect` にかかる折れ線
     private func visibleTrains(in rect: CGRect) -> [(
         DiagramGeometry.TrainPath, [DiagramGeometry.Polyline]
@@ -205,10 +238,10 @@ struct DiagramTrainDrawer {
             }
         }
 
-        context.setLineWidth(lineWidth)
         for batch in batches {
             guard let style = batch.first?.train.style else { continue }
 
+            context.setLineWidth(lineWidth * style.lineWidthScale)
             context.setStrokeColor(style.color)
             context.setLineDash(
                 phase: 0,
@@ -227,7 +260,6 @@ struct DiagramTrainDrawer {
         lineWidth: CGFloat,
         context: CGContext
     ) {
-        context.setLineWidth(lineWidth)
         for train in trains {
             let path = CGMutablePath()
             for polyline in train.polylines {
@@ -243,6 +275,7 @@ struct DiagramTrainDrawer {
             }
             guard !path.isEmpty else { continue }
 
+            context.setLineWidth(lineWidth * train.style.lineWidthScale)
             context.setStrokeColor(train.style.color)
             context.setLineDash(
                 phase: 0,
@@ -383,6 +416,7 @@ struct DiagramTrainDrawer {
 private struct ResolvedLineStyle {
     let color: CGColor
     let dash: [CGFloat]
+    let lineWidthScale: CGFloat
 }
 
 private struct Dwell {
@@ -398,4 +432,10 @@ private struct DrawnTrain {
     /// 描く範囲にかかる折れ線
     let polylines: [DiagramGeometry.Polyline]
     let style: ResolvedLineStyle
+}
+
+/// ダイヤグラムでつかんだもの。`stationID` が `nil` なら線の途中をつかんでいる。
+struct DiagramHitTarget: Equatable {
+    let trainID: Train.ID
+    let stationID: Station.ID?
 }

@@ -9,10 +9,30 @@ import SwiftUI
 
 @main
 struct DiagramEditorApp: App {
+    @State private var trainClipboard = TrainClipboard()
+
     var body: some Scene {
-        DocumentGroup(newDocument: { DiagramDocument() }) { file in
-            TopView()
-                .environment(\.document, file.document)
-        }
+        #if os(macOS)
+            DocumentGroup(newDocument: { DiagramDocument() }) { file in
+                TopView()
+                    .environment(\.document, file.document)
+                    .environment(\.isDocumentEditable, file.isEditable)
+                    .environment(\.trainClipboard, trainClipboard)
+            }
+            .commands {
+                TimetableCommands()
+                PrintingCommands()
+            }
+
+            Settings {
+                SettingsView()
+            }
+        #else
+            DocumentGroup(viewing: DiagramDocument.self) { file in
+                TopView()
+                    .environment(\.document, file.document)
+                    .environment(\.isDocumentEditable, false)
+            }
+        #endif
     }
 }

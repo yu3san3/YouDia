@@ -113,6 +113,24 @@ struct FrozenHeaderLayoutTests {
         }
     }
 
+    struct RevealingTests {
+        @Test("矩形が可視範囲の縦を覆っている場合、縦のスクロール量を変えず、横だけ動く")
+        func keepYWhenRectCoversVisibleY() {
+            let layout = FrozenHeaderLayout(
+                viewSize: .init(width: 300, height: 300),
+                content: Mock.Content(bodySize: .init(width: 2000, height: 2000))
+            )
+
+            let offset = layout.offset(
+                revealing: .init(x: 300, y: 0, width: 100, height: 2000),
+                from: .init(x: 0, y: 500)
+            )
+
+            let expectedOffset = CGPoint(x: 200, y: 500)
+            #expect(offset == expectedOffset)
+        }
+    }
+
     struct NormalizedOffsetTests {
         @Test(
             "横にループする内容の場合、スクロール量の x が 1 周の半分から 1 周半までの、同じ表示になる値に直る",
@@ -143,33 +161,48 @@ struct FrozenHeaderLayoutTests {
         }
     }
 
-    struct BodyPointTests {
+    struct CanvasLocationTests {
         @Test(
-            "表示領域の座標を渡した場合、本体の座標が本体の上ではスクロール量を足した値に、見出しの上では nil になる",
+            "表示領域の座標を渡した場合、領域が位置で決まり、本体の座標がスクロール量を足した値になる。表示領域の外では nil になる",
             arguments: [
-                (CGPoint(x: 150, y: 120), CGPoint?(CGPoint(x: 450, y: 70))),
-                (CGPoint(x: 50, y: 200), nil),
+                (
+                    CGPoint(x: 150, y: 120),
+                    CanvasLocation?(.init(region: .body, point: .init(x: 450, y: 70)))
+                ),
+                (
+                    CGPoint(x: 50, y: 200),
+                    CanvasLocation?(.init(region: .rowHeader, point: .init(x: 50, y: 150)))
+                ),
+                (
+                    CGPoint(x: 150, y: 20),
+                    CanvasLocation?(.init(region: .columnHeader, point: .init(x: 450, y: 20)))
+                ),
+                (
+                    CGPoint(x: 50, y: 20),
+                    CanvasLocation?(.init(region: .corner, point: .init(x: 50, y: 20)))
+                ),
+                (CGPoint(x: 400, y: 120), nil),
             ]
         )
-        func bodyPoint(
+        func canvasLocation(
             location: CGPoint,
-            expected: CGPoint?
+            expected: CanvasLocation?
         ) {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
                 content: Mock.Content(bodySize: .init(width: 2000, height: 2000))
             )
 
-            let point = layout.bodyPoint(
+            let canvasLocation = layout.canvasLocation(
                 at: location,
                 offset: .init(x: 400, y: 50)
             )
 
-            #expect(point == expected)
+            #expect(canvasLocation == expected)
         }
 
         @Test("横にループする内容の場合、本体の座標の x が 1 周の中の位置になる")
-        func bodyPointOnLoop() {
+        func canvasLocationOnLoop() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
                 content: Mock.Content(
@@ -178,13 +211,13 @@ struct FrozenHeaderLayoutTests {
                 )
             )
 
-            let point = layout.bodyPoint(
+            let canvasLocation = layout.canvasLocation(
                 at: .init(x: 150, y: 120),
                 offset: .init(x: 1400, y: 50)
             )
 
-            let expectedPoint = CGPoint(x: 450, y: 70)
-            #expect(point == expectedPoint)
+            let expectedLocation = CanvasLocation(region: .body, point: .init(x: 450, y: 70))
+            #expect(canvasLocation == expectedLocation)
         }
     }
 

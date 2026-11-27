@@ -95,27 +95,97 @@ struct FrozenHeaderLayout {
         )
     }
 
-    /// `location` は表示領域の座標。本体の外にある場合は `nil` を返す。
-    func bodyPoint(
+    /// `location` は表示領域の座標。見出しの上なら見出しの領域の座標を返し、表示領域の外なら `nil` を返す。
+    func canvasLocation(
         at location: CGPoint,
         offset: CGPoint
-    ) -> CGPoint? {
-        let bodyFrame = CGRect(
-            origin: .init(x: headerSize.width, y: headerSize.height),
-            size: visibleBodySize
-        )
-        guard bodyFrame.contains(location) else { return nil }
+    ) -> CanvasLocation? {
+        let isInsideView =
+            location.x >= 0
+            && location.y >= 0
+            && location.x <= headerSize.width + visibleBodySize.width
+            && location.y <= headerSize.height + visibleBodySize.height
+        guard isInsideView else { return nil }
 
-        let x = location.x - headerSize.width + offset.x
-        return .init(
-            x: loopPeriod.map {
+        let rawBodyX = location.x - headerSize.width + offset.x
+        let bodyX =
+            loopPeriod.map {
                 Self.positiveRemainder(
-                    of: x,
+                    of: rawBodyX,
                     dividingBy: $0
                 )
-            } ?? x,
-            y: location.y - headerSize.height + offset.y
+            } ?? rawBodyX
+        let bodyY = location.y - headerSize.height + offset.y
+        let isInRowHeader = location.x < headerSize.width
+        let isInColumnHeader = location.y < headerSize.height
+
+        switch (isInRowHeader, isInColumnHeader) {
+        case (true, true):
+            return .init(
+                region: .corner,
+                point: location
+            )
+        case (true, false):
+            return .init(
+                region: .rowHeader,
+                point: .init(
+                    x: location.x,
+                    y: bodyY
+                )
+            )
+        case (false, true):
+            return .init(
+                region: .columnHeader,
+                point: .init(
+                    x: bodyX,
+                    y: location.y
+                )
+            )
+        case (false, false):
+            return .init(
+                region: .body,
+                point: .init(
+                    x: bodyX,
+                    y: bodyY
+                )
+            )
+        }
+    }
+
+    /// ループする内容には使わない。
+    func viewRect(
+        ofBodyRect bodyRect: CGRect,
+        offset: CGPoint
+    ) -> CGRect {
+        bodyRect.offsetBy(
+            dx: headerSize.width - offset.x,
+            dy: headerSize.height - offset.y
         )
+    }
+
+    func offset(
+        revealing bodyRect: CGRect,
+        from offset: CGPoint
+    ) -> CGPoint {
+        let visibleRect = CGRect(origin: offset, size: visibleBodySize)
+        var newOffset = offset
+        let coversVisibleX = bodyRect.minX <= visibleRect.minX && bodyRect.maxX >= visibleRect.maxX
+        let coversVisibleY = bodyRect.minY <= visibleRect.minY && bodyRect.maxY >= visibleRect.maxY
+        if !coversVisibleX {
+            if bodyRect.minX < visibleRect.minX {
+                newOffset.x = bodyRect.minX
+            } else if bodyRect.maxX > visibleRect.maxX {
+                newOffset.x = bodyRect.maxX - visibleBodySize.width
+            }
+        }
+        if !coversVisibleY {
+            if bodyRect.minY < visibleRect.minY {
+                newOffset.y = bodyRect.minY
+            } else if bodyRect.maxY > visibleRect.maxY {
+                newOffset.y = bodyRect.maxY - visibleBodySize.height
+            }
+        }
+        return clampedOffset(newOffset)
     }
 
     /// `context` は表示領域の左上を原点とし、y 軸を下向きにしておく。
