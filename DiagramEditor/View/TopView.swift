@@ -13,6 +13,7 @@ struct TopView: View {
     @Environment(\.isDocumentEditable) private var isDocumentEditable
     @Environment(\.undoManager) private var undoManager
     @Environment(\.trainClipboard) private var clipboard
+    @Environment(\.self) private var environment
     @AppStorage(AppStorageKey.pasteShiftMinutes) private var pasteShiftMinutes = 0
 
     @State private var sidebarSelection: SidebarSelection?
@@ -34,6 +35,18 @@ struct TopView: View {
 
         let trains = document.route.timetable(with: selectedTimetableID)?.allTrains ?? []
         return trains.filter { editorSelection.trainIDs.contains($0.id) }
+    }
+
+    private var printingActions: PrintingActions? {
+        guard let selectedTimetableID else { return nil }
+
+        return .init(
+            route: document.route,
+            timetableID: selectedTimetableID,
+            direction: timetableDirection,
+            diagramViewState: diagramViewState,
+            environment: environment
+        )
     }
 
     private var timetableEditingActions: TimetableEditingActions? {
@@ -116,6 +129,7 @@ struct TopView: View {
             editorSelection.selectTrains(editorSelection.trainIDs.intersection(trainIDs))
         }
         .focusedSceneValue(\.timetableEditingActions, timetableEditingActions)
+        .focusedSceneValue(\.printingActions, printingActions)
         .sheet(isPresented: $isStationTimeCopyPresented) {
             if let timetableEditingActions {
                 StationTimeCopySheet(

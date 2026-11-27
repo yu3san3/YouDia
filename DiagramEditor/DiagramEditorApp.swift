@@ -21,6 +21,7 @@ struct DiagramEditorApp: App {
             }
             .commands {
                 TimetableCommands()
+                PrintingCommands()
             }
 
             Settings {
