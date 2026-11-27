@@ -5,31 +5,63 @@
 //  Created by 丹羽雄一朗 on 2023/12/08.
 //
 
-import OuDiaKit
+import DiagramCore
 import SwiftUI
 
 struct DiagramView: View {
     let route: Route
-    let timetable: Timetable
+    let timetableID: Timetable.ID
     let diagramViewState: DiagramViewState
+    let selection: EditorSelection
+    var onOpenTrain: (() -> Void)?
+
+    @Environment(\.document) private var document
+    @Environment(\.isDocumentEditable) private var isDocumentEditable
+    @Environment(\.undoManager) private var undoManager
 
     @State private var geometry: DiagramGeometry?
+    @State private var drag: DiagramDrag?
+    @State private var hoveredTarget: DiagramHitTarget?
 
     private var geometryInput: DiagramGeometry.Input {
-        .init(
-            route: route,
-            timetable: timetable
+        guard let drag else {
+            return .init(
+                route: route,
+                timetableID: timetableID
+            )
+        }
+
+        var previewRoute = route
+        try? drag.apply(
+            to: &previewRoute,
+            timetableID: timetableID
         )
+        return .init(
+            route: previewRoute,
+            timetableID: timetableID,
+            spacing: drag.spacing
+        )
+    }
+
+    private var cursor: CanvasCursor {
+        if drag != nil {
+            return .closedHand
+        }
+        let canDrag = isDocumentEditable && hoveredTarget != nil
+        return canDrag ? .openHand : .arrow
     }
 
     var body: some View {
         ZStack {
             if let geometry {
+                let emphasizedTrainIDs = selection.trainIDs.union(
+                    [hoveredTarget?.trainID, drag?.trainID].compactMap { $0 }
+                )
                 let content = DiagramCanvasContent(
                     geometry: geometry,
                     scale: diagramViewState.scale,
                     shownDirections: diagramViewState.shownDirections,
-                    emphasizedTrainIDs: diagramViewState.emphasizedTrainIDs
+                    emphasizedTrainIDs: emphasizedTrainIDs
                 )
 
                 FrozenHeaderCanvas(
@@ -40,12 +72,21 @@ struct DiagramView: View {
                             vertically: factor
                         )
                     },
-                    onTapBody: { point in
-                        diagramViewState.selectedTrainID = content.trainID(at: point)
+                    onPointerEvent: { event in
+                        handle(
+                            event,
+                            content: content
+                        )
                     },
-                    onHoverBody: { point in
-                        diagramViewState.updateHoveredTrainID(point.flatMap(content.trainID))
-                    }
+                    onHover: { location in
+                        let target = location.flatMap { location in
+                            location.region == .body ? content.hitTarget(at: location.point) : nil
+                        }
+                        if hoveredTarget != target {
+                            hoveredTarget = target
+                        }
+                    },
+                    cursor: cursor
                 )
             } else {
                 ProgressView()
@@ -58,16 +99,92 @@ struct DiagramView: View {
             self.geometry = geometry
         }
     }
+
+    private func handle(
+        _ event: CanvasPointerEvent,
+        content: DiagramCanvasContent
+    ) {
+        switch event {
+        case let .click(location, modifiers, clickCount):
+            guard location.region == .body else { return }
+
+            let trainID = content.hitTarget(at: location.point)?.trainID
+            if clickCount >= 2, let trainID {
+                selection.selectTrain(trainID)
+                onOpenTrain?()
+            } else if let trainID, !modifiers.isDisjoint(with: [.command, .shift]) {
+                selection.toggleTrain(trainID)
+            } else {
+                selection.selectTrain(trainID)
+            }
+        case let .dragBegan(location, modifiers):
+            let target =
+                location.region == .body ? content.hitTarget(at: location.point) : nil
+            guard
+                isDocumentEditable,
+                let target
+            else { return }
+
+            selection.selectTrain(target.trainID)
+            drag = .init(
+                target: target,
+                movesOnlyStation: modifiers.contains(.option),
+                spacing: StationSpacing(route: route)
+            )
+        case let .dragChanged(translation):
+            let minutes = Int((translation.width / content.scale.horizontal).rounded())
+            if drag?.minutes != minutes {
+                drag?.minutes = minutes
+            }
+        case let .dragEnded(translation):
+            guard var drag else { return }
+
+            drag.minutes = Int((translation.width / content.scale.horizontal).rounded())
+            self.drag = nil
+            guard drag.minutes != 0 else { return }
+
+            try? document.edit("MoveTrain", undoManager: undoManager) { route in
+                try drag.apply(
+                    to: &route,
+                    timetableID: timetableID
+                )
+            }
+        }
+    }
+}
+
+private struct DiagramDrag: Equatable {
+    let target: DiagramHitTarget
+    let movesOnlyStation: Bool
+    let spacing: StationSpacing
+    var minutes = 0
+
+    var trainID: Train.ID { target.trainID }
+
+    private var scope: TimeShiftScope {
+        guard let stationID = target.stationID else { return .wholeTrain }
+
+        return movesOnlyStation ? .stationOnly(stationID) : .stationAndLater(stationID)
+    }
+
+    func apply(
+        to route: inout Route,
+        timetableID: Timetable.ID
+    ) throws {
+        try route.shiftTimes(
+            ofTrain: target.trainID,
+            in: timetableID,
+            by: minutes,
+            scope: scope
+        )
+    }
 }
 
 #Preview {
-    let diagramViewState = DiagramViewState()
-    diagramViewState.isShowDown = true
-    diagramViewState.isShowUp = true
-
-    return DiagramView(
-        route: OuDiaDiagram.sample.route,
-        timetable: OuDiaDiagram.sample.route.timetables[1],
-        diagramViewState: diagramViewState
+    DiagramView(
+        route: .sample,
+        timetableID: Route.sample.timetables[0].id,
+        diagramViewState: .init(),
+        selection: .init()
     )
 }

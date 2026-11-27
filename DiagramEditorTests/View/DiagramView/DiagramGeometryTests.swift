@@ -1,46 +1,33 @@
 import CoreGraphics
-import OuDiaKit
+import DiagramCore
 import Testing
 
 @testable import DiagramEditor
 
 struct DiagramGeometryTests {
     private let stations: [Station] = [
-        .init(name: "A", timeType: .departure, scale: .major),
-        .init(name: "B", timeType: .arrivalDeparture, scale: .normal),
-        .init(name: "C", timeType: .departure, scale: .major),
+        .init(name: "A", timeFormat: .departure, scale: .major),
+        .init(name: "B", timeFormat: .arrivalAndDeparture),
+        .init(name: "C", timeFormat: .departure, scale: .major),
     ]
-
-    @Test("駅間距離が駅数 - 1 に満たない場合、足りない区間の距離が 1 になる")
-    func missingDistances() {
-        let geometry = DiagramGeometry(
-            stations: stations,
-            trains: [],
-            trainTypes: [],
-            distancesBetweenStations: [5]
-        )
-
-        let distances = geometry.stations.map(\.distance)
-        #expect(distances == [0, 5, 6])
-    }
+    private let trainType = TrainType(name: "普通")
 
     @Test("上り列車の場合、線の点が終点側の駅の距離から並び、運行しない駅を飛ばす")
     func upTrainPoints() {
         let train = Train(
             direction: .up,
-            typeIndex: 0,
-            schedule: [
-                .init(arrivalStatus: .stop, departure: "1000"),
-                .init(arrivalStatus: .notOperate),
-                .init(arrivalStatus: .stop, arrival: "1010"),
+            trainTypeID: trainType.id,
+            stationTimes: [
+                stations[2].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 0)),
+                stations[0].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 10)),
             ]
         )
 
         let geometry = DiagramGeometry(
             stations: stations,
             trains: [train],
-            trainTypes: [],
-            distancesBetweenStations: [3, 4]
+            trainTypes: [trainType],
+            spacing: .init(minutesBetweenStations: [3, 4])
         )
 
         let points = geometry.trainPaths.first?.polylines.first?.points
@@ -53,31 +40,32 @@ struct DiagramGeometryTests {
 
     @Test("停車時間が 1 分未満の途中駅にだけ、停車の丸印が付き、列車名が列車番号・列車名・号数をつなげた文字列になる")
     func stopMarksAndLabel() {
+        let stations =
+            self.stations + [
+                .init(name: "D", timeFormat: .departure),
+                .init(name: "E", timeFormat: .departure, scale: .major),
+            ]
+        let time = { (minute: Int) in TrainTime(hour: 10, minute: minute) }
         let train = Train(
             direction: .down,
-            typeIndex: 0,
+            trainTypeID: trainType.id,
             number: "5010D",
             name: "スーパー北斗",
             suffixNumber: "16",
-            schedule: [
-                .init(arrivalStatus: .stop, departure: "1000"),
-                .init(arrivalStatus: .stop, arrival: "1005", departure: "1005"),
-                .init(arrivalStatus: .stop, arrival: "1010", departure: "1012"),
-                .init(arrivalStatus: .pass, departure: "1014"),
-                .init(arrivalStatus: .stop, arrival: "1020"),
+            stationTimes: [
+                stations[0].id: .init(handling: .stop, departure: time(0)),
+                stations[1].id: .init(handling: .stop, arrival: time(5), departure: time(5)),
+                stations[2].id: .init(handling: .stop, arrival: time(10), departure: time(12)),
+                stations[3].id: .init(handling: .pass, departure: time(14)),
+                stations[4].id: .init(handling: .stop, arrival: time(20)),
             ]
         )
-        let stations =
-            self.stations + [
-                .init(name: "D", timeType: .departure, scale: .normal),
-                .init(name: "E", timeType: .departure, scale: .major),
-            ]
 
         let geometry = DiagramGeometry(
             stations: stations,
             trains: [train],
-            trainTypes: [],
-            distancesBetweenStations: [3, 4, 5, 6]
+            trainTypes: [trainType],
+            spacing: .init(minutesBetweenStations: [3, 4, 5, 6])
         )
 
         let trainPath = geometry.trainPaths.first

@@ -1,18 +1,10 @@
-import OuDiaKit
+import DiagramCore
 import Testing
 
 @testable import DiagramEditor
 
 struct TimetableGridTests {
-    private let trainTypes: [TrainType] = [
-        .init(
-            name: "普通",
-            timetableTextColor: .black,
-            timetableFontIndex: 0,
-            diagramLineColor: .black,
-            diagramLineStyle: .solid
-        )
-    ]
+    private let trainType = TrainType(name: "普通")
 
     @Test(
         "下り着の駅の場合、時刻欄の文字列が下り列車では着時刻に、上り列車では発時刻になる",
@@ -25,17 +17,23 @@ struct TimetableGridTests {
         direction: TrainDirection,
         expectedTime: String
     ) {
-        let station = Station(name: "A", timeType: .downArrival, scale: .major)
+        let station = Station(name: "A", timeFormat: .arrivalForDown, scale: .major)
         let train = Train(
             direction: direction,
-            typeIndex: 0,
-            schedule: [.init(arrivalStatus: .stop, arrival: "1010", departure: "1011")]
+            trainTypeID: trainType.id,
+            stationTimes: [
+                station.id: .init(
+                    handling: .stop,
+                    arrival: TrainTime(hour: 10, minute: 10),
+                    departure: TrainTime(hour: 10, minute: 11)
+                )
+            ]
         )
 
         let grid = TimetableGrid(
             stations: [station],
             trains: [train],
-            trainTypes: trainTypes,
+            trainTypes: [trainType],
             direction: direction
         )
 
@@ -46,24 +44,28 @@ struct TimetableGridTests {
     @Test("上り列車の場合、駅の行と時刻欄の文字列がどちらも終点側の駅から並ぶ")
     func upTrainOrder() {
         let stations: [Station] = [
-            .init(name: "A", timeType: .departure, scale: .major),
-            .init(name: "B", timeType: .arrivalDeparture, scale: .normal),
-            .init(name: "C", timeType: .departure, scale: .major),
+            .init(name: "A", timeFormat: .departure, scale: .major),
+            .init(name: "B", timeFormat: .arrivalAndDeparture),
+            .init(name: "C", timeFormat: .departure, scale: .major),
         ]
         let train = Train(
             direction: .up,
-            typeIndex: 0,
-            schedule: [
-                .init(arrivalStatus: .stop, departure: "1000"),
-                .init(arrivalStatus: .stop, arrival: "1004", departure: "1005"),
-                .init(arrivalStatus: .stop, departure: "1010"),
+            trainTypeID: trainType.id,
+            stationTimes: [
+                stations[2].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 0)),
+                stations[1].id: .init(
+                    handling: .stop,
+                    arrival: TrainTime(hour: 10, minute: 4),
+                    departure: TrainTime(hour: 10, minute: 5)
+                ),
+                stations[0].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 10)),
             ]
         )
 
         let grid = TimetableGrid(
             stations: stations,
             trains: [train],
-            trainTypes: trainTypes,
+            trainTypes: [trainType],
             direction: .up
         )
 
@@ -76,23 +78,23 @@ struct TimetableGridTests {
     @Test("時刻がない場合は時刻欄の文字列が停車・通過の記号に、駅の時刻データがない場合は運行なしの記号になる")
     func symbols() {
         let stations: [Station] = [
-            .init(name: "A", timeType: .arrivalDeparture, scale: .major),
-            .init(name: "B", timeType: .departure, scale: .normal),
-            .init(name: "C", timeType: .departure, scale: .major),
+            .init(name: "A", timeFormat: .arrivalAndDeparture, scale: .major),
+            .init(name: "B", timeFormat: .departure),
+            .init(name: "C", timeFormat: .departure, scale: .major),
         ]
         let train = Train(
             direction: .down,
-            typeIndex: 0,
-            schedule: [
-                .init(arrivalStatus: .stop, departure: "1000"),
-                .init(arrivalStatus: .pass),
+            trainTypeID: trainType.id,
+            stationTimes: [
+                stations[0].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 0)),
+                stations[1].id: .init(handling: .pass),
             ]
         )
 
         let grid = TimetableGrid(
             stations: stations,
             trains: [train],
-            trainTypes: trainTypes,
+            trainTypes: [trainType],
             direction: .down
         )
 

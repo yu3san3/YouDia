@@ -3,17 +3,43 @@
     import SwiftUI
 
     final class FrozenHeaderCanvasView: NSView {
-        private let scrollView = NSScrollView()
-        private let documentView = FlippedView()
-        private let canvasView: CanvasView
-        private var magnificationAnchor: CGPoint?
-        private var previousMagnification: CGFloat = 0
+        private enum Const {
+            static let dragThreshold: CGFloat = 3
+        }
 
         var onMagnify: ((CGFloat) -> Void)?
-        var onTapBody: ((CGPoint) -> Void)?
-        var onHoverBody: ((CGPoint?) -> Void)?
+        var onPointerEvent: ((CanvasPointerEvent) -> Void)?
+        var onHover: ((CanvasLocation?) -> Void)?
+        var onKeyPress: ((CanvasKeyPress) -> KeyPress.Result)?
+        var pasteboardActions: CanvasPasteboardActions?
+
+        private let scrollView = NSScrollView()
+        private let documentView = PointerEventView()
+        private let canvasView: CanvasView
+        private let editingTextField = EditingTextField()
+        private var magnificationAnchor: CGPoint?
+        private var previousMagnification: CGFloat = 0
+        private var pointerDown: PointerDown?
+        private var cursor = CanvasCursor.arrow
+        private var editingField: CanvasEditingField?
+        private var revealRequest: CanvasRevealRequest?
 
         override var isFlipped: Bool { true }
+
+        override var acceptsFirstResponder: Bool { true }
+
+        private var currentLayout: FrozenHeaderLayout? {
+            canvasView.content.map { content in
+                FrozenHeaderLayout(
+                    viewSize: bounds.size,
+                    content: content
+                )
+            }
+        }
+
+        private var scrollOffset: CGPoint {
+            scrollView.contentView.bounds.origin
+        }
 
         override init(frame frameRect: NSRect) {
             canvasView = .init(scrollView: scrollView)
@@ -31,18 +57,24 @@
             scrollView.contentView.postsBoundsChangedNotifications = true
             addSubview(scrollView)
 
+            editingTextField.isHidden = true
+            editingTextField.onCommit = { [weak self] move in
+                self?.commitEditing(move: move)
+            }
+            editingTextField.onCancel = { [weak self] in
+                self?.cancelEditing()
+            }
+            addSubview(editingTextField)
+
             scrollView.addGestureRecognizer(
                 NSMagnificationGestureRecognizer(
                     target: self,
                     action: #selector(handleMagnification)
                 )
             )
-            documentView.addGestureRecognizer(
-                NSClickGestureRecognizer(
-                    target: self,
-                    action: #selector(handleClick)
-                )
-            )
+            documentView.onMouseDown = { [weak self] event in self?.handleMouseDown(event) }
+            documentView.onMouseDragged = { [weak self] event in self?.handleMouseDragged(event) }
+            documentView.onMouseUp = { [weak self] event in self?.handleMouseUp(event) }
 
             addTrackingArea(
                 NSTrackingArea(
@@ -76,11 +108,15 @@
                 previousBodySize: nil,
                 anchor: nil
             )
+            layoutEditingTextField()
         }
 
         func update(
             content: any FrozenHeaderCanvasContent,
-            environment: EnvironmentValues
+            environment: EnvironmentValues,
+            cursor: CanvasCursor,
+            editingField: CanvasEditingField?,
+            revealRequest: CanvasRevealRequest?
         ) {
             let previousBodySize = canvasView.content?.bodySize
             let anchor = magnificationAnchor
@@ -92,6 +128,9 @@
                 previousBodySize: previousBodySize,
                 anchor: anchor
             )
+            updateCursor(cursor)
+            updateEditingField(editingField)
+            updateRevealRequest(revealRequest)
         }
 
         private func layoutScrollContent(
@@ -100,23 +139,17 @@
         ) {
             canvasView.needsDisplay = true
 
-            guard let content = canvasView.content else { return }
+            guard let layout = currentLayout else { return }
 
-            let previousOffset = scrollView.contentView.bounds.origin
-            let layout = FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
             scrollView.hasHorizontalScroller = !layout.loopsHorizontally
             documentView.setFrameSize(layout.scrollContentSize)
 
             let offset = layout.offset(
-                adjusting: previousOffset,
+                adjusting: scrollOffset,
                 previousBodySize: previousBodySize,
                 anchor: anchor
             )
-            let currentOffset = scrollView.contentView.bounds.origin
-            if offset != currentOffset {
+            if offset != scrollOffset {
                 scroll(to: offset)
             }
         }
@@ -127,19 +160,15 @@
         }
 
         @objc private func scrollViewDidScroll() {
-            if let content = canvasView.content {
-                let offset = scrollView.contentView.bounds.origin
-                let layout = FrozenHeaderLayout(
-                    viewSize: bounds.size,
-                    content: content
-                )
-                let normalizedOffset = layout.normalizedOffset(offset)
-                if normalizedOffset != offset {
+            if let layout = currentLayout {
+                let normalizedOffset = layout.normalizedOffset(scrollOffset)
+                if normalizedOffset != scrollOffset {
                     scroll(to: normalizedOffset)
                 }
             }
 
             canvasView.needsDisplay = true
+            layoutEditingTextField()
         }
 
         @objc private func handleMagnification(_ recognizer: NSMagnificationGestureRecognizer) {
@@ -160,34 +189,220 @@
             onMagnify?(factor)
         }
 
-        @objc private func handleClick(_ recognizer: NSClickGestureRecognizer) {
-            let point = bodyPoint(at: recognizer.location(in: self))
-            guard let point else { return }
+        // MARK: - Pointer
 
-            onTapBody?(point)
+        private func handleMouseDown(_ event: NSEvent) {
+            window?.makeFirstResponder(self)
+
+            let location = convert(event.locationInWindow, from: nil)
+            let canvasLocation = currentLayout?.canvasLocation(
+                at: location,
+                offset: scrollOffset
+            )
+            guard let canvasLocation else { return }
+
+            pointerDown = .init(
+                viewLocation: location,
+                canvasLocation: canvasLocation,
+                modifiers: .init(event.modifierFlags),
+                clickCount: event.clickCount
+            )
+        }
+
+        private func handleMouseDragged(_ event: NSEvent) {
+            guard var pointerDown else { return }
+
+            let location = convert(event.locationInWindow, from: nil)
+            let translation = CGSize(
+                width: location.x - pointerDown.viewLocation.x,
+                height: location.y - pointerDown.viewLocation.y
+            )
+            if !pointerDown.isDragging {
+                let distance = hypot(translation.width, translation.height)
+                guard distance >= Const.dragThreshold else { return }
+
+                pointerDown.isDragging = true
+                self.pointerDown = pointerDown
+                onPointerEvent?(
+                    .dragBegan(
+                        pointerDown.canvasLocation,
+                        modifiers: pointerDown.modifiers
+                    )
+                )
+            }
+            onPointerEvent?(.dragChanged(translation: translation))
+        }
+
+        private func handleMouseUp(_ event: NSEvent) {
+            guard let pointerDown else { return }
+
+            self.pointerDown = nil
+            let location = convert(event.locationInWindow, from: nil)
+            if pointerDown.isDragging {
+                let translation = CGSize(
+                    width: location.x - pointerDown.viewLocation.x,
+                    height: location.y - pointerDown.viewLocation.y
+                )
+                onPointerEvent?(.dragEnded(translation: translation))
+            } else {
+                onPointerEvent?(
+                    .click(
+                        pointerDown.canvasLocation,
+                        modifiers: pointerDown.modifiers,
+                        clickCount: pointerDown.clickCount
+                    )
+                )
+            }
         }
 
         override func mouseMoved(with event: NSEvent) {
             let location = convert(event.locationInWindow, from: nil)
-            onHoverBody?(bodyPoint(at: location))
+            onHover?(
+                currentLayout?.canvasLocation(
+                    at: location,
+                    offset: scrollOffset
+                )
+            )
         }
 
         override func mouseExited(with event: NSEvent) {
-            onHoverBody?(nil)
+            onHover?(nil)
+            NSCursor.arrow.set()
         }
 
-        private func bodyPoint(at location: CGPoint) -> CGPoint? {
-            guard let content = canvasView.content else { return nil }
+        private func updateCursor(_ newCursor: CanvasCursor) {
+            guard newCursor != cursor else { return }
 
-            return FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
-            .bodyPoint(
-                at: location,
-                offset: scrollView.contentView.bounds.origin
+            cursor = newCursor
+            switch newCursor {
+            case .arrow: NSCursor.arrow.set()
+            case .openHand: NSCursor.openHand.set()
+            case .closedHand: NSCursor.closedHand.set()
+            }
+        }
+
+        // MARK: - Keyboard
+
+        override func keyDown(with event: NSEvent) {
+            let keyPress = CanvasKeyPress(event)
+            let result = keyPress.map { onKeyPress?($0) ?? .ignored } ?? .ignored
+            if result != .handled {
+                super.keyDown(with: event)
+            }
+        }
+
+        // MARK: - Pasteboard
+
+        @objc func copy(_ sender: Any?) {
+            pasteboardActions?.copy()
+        }
+
+        @objc func cut(_ sender: Any?) {
+            pasteboardActions?.cut()
+        }
+
+        @objc func paste(_ sender: Any?) {
+            pasteboardActions?.paste()
+        }
+
+        // MARK: - Editing field
+
+        private func updateEditingField(_ newEditingField: CanvasEditingField?) {
+            let isSameField = newEditingField?.id == editingField?.id
+            editingField = newEditingField
+            guard !isSameField else {
+                layoutEditingTextField()
+                return
+            }
+
+            guard let newEditingField else {
+                editingTextField.isHidden = true
+                window?.makeFirstResponder(self)
+                return
+            }
+
+            editingTextField.stringValue = newEditingField.initialText
+            editingTextField.isHidden = false
+            layoutEditingTextField()
+            window?.makeFirstResponder(editingTextField)
+            editingTextField.currentEditor()?.selectedRange = NSRange(
+                location: newEditingField.initialText.utf16.count,
+                length: 0
             )
         }
+
+        private func layoutEditingTextField() {
+            guard
+                let editingField,
+                let layout = currentLayout
+            else { return }
+
+            editingTextField.frame = layout.viewRect(
+                ofBodyRect: editingField.bodyRect,
+                offset: scrollOffset
+            )
+        }
+
+        private func commitEditing(move: CanvasEditingField.CommitMove) {
+            guard let editingField else { return }
+
+            let text = editingTextField.stringValue
+            self.editingField = nil
+            editingTextField.isHidden = true
+            let isFocusMovingElsewhere = move == .none
+            if !isFocusMovingElsewhere {
+                window?.makeFirstResponder(self)
+            }
+            editingField.onCommit(text, move)
+        }
+
+        private func cancelEditing() {
+            guard let editingField else { return }
+
+            self.editingField = nil
+            editingTextField.isHidden = true
+            window?.makeFirstResponder(self)
+            editingField.onCancel()
+        }
+
+        // MARK: - Reveal
+
+        private func updateRevealRequest(_ newRevealRequest: CanvasRevealRequest?) {
+            guard newRevealRequest != revealRequest else { return }
+
+            revealRequest = newRevealRequest
+            guard
+                let newRevealRequest,
+                let layout = currentLayout
+            else { return }
+
+            let offset = layout.offset(
+                revealing: newRevealRequest.bodyRect,
+                from: scrollOffset
+            )
+            if offset != scrollOffset {
+                scroll(to: offset)
+            }
+        }
+    }
+
+    extension FrozenHeaderCanvasView: NSMenuItemValidation {
+        func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+            switch menuItem.action {
+            case #selector(copy(_:)): pasteboardActions?.canCopy ?? false
+            case #selector(cut(_:)): pasteboardActions?.canCut ?? false
+            case #selector(paste(_:)): pasteboardActions?.canPaste ?? false
+            default: true
+            }
+        }
+    }
+
+    private struct PointerDown {
+        let viewLocation: CGPoint
+        let canvasLocation: CanvasLocation
+        let modifiers: CanvasModifiers
+        let clickCount: Int
+        var isDragging = false
     }
 
     private final class CanvasView: NSView {
@@ -231,7 +446,111 @@
         }
     }
 
-    private final class FlippedView: NSView {
+    private final class PointerEventView: NSView {
+        var onMouseDown: ((NSEvent) -> Void)?
+        var onMouseDragged: ((NSEvent) -> Void)?
+        var onMouseUp: ((NSEvent) -> Void)?
+
         override var isFlipped: Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            onMouseDown?(event)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            onMouseDragged?(event)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            onMouseUp?(event)
+        }
+    }
+
+    private final class EditingTextField: NSTextField, NSTextFieldDelegate {
+        var onCommit: ((CanvasEditingField.CommitMove) -> Void)?
+        var onCancel: (() -> Void)?
+
+        init() {
+            super.init(frame: .zero)
+
+            delegate = self
+            alignment = .center
+            focusRingType = .exterior
+            font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        func control(
+            _ control: NSControl,
+            textView: NSTextView,
+            doCommandBy commandSelector: Selector
+        ) -> Bool {
+            switch commandSelector {
+            case #selector(NSResponder.insertNewline(_:)):
+                onCommit?(.nextRow)
+            case #selector(NSResponder.insertTab(_:)):
+                onCommit?(.nextColumn)
+            case #selector(NSResponder.insertBacktab(_:)):
+                onCommit?(.previousColumn)
+            case #selector(NSResponder.cancelOperation(_:)):
+                onCancel?()
+            default:
+                return false
+            }
+            return true
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            guard !isHidden else { return }
+
+            onCommit?(.none)
+        }
+    }
+
+    extension CanvasModifiers {
+        fileprivate init(_ flags: NSEvent.ModifierFlags) {
+            var modifiers: CanvasModifiers = []
+            if flags.contains(.shift) { modifiers.insert(.shift) }
+            if flags.contains(.command) { modifiers.insert(.command) }
+            if flags.contains(.option) { modifiers.insert(.option) }
+            if flags.contains(.control) { modifiers.insert(.control) }
+            self = modifiers
+        }
+    }
+
+    extension CanvasKeyPress {
+        private static let escapeKeyCode: UInt16 = 53
+
+        fileprivate init?(_ event: NSEvent) {
+            let key: Key
+            switch event.specialKey {
+            case .upArrow: key = .upArrow
+            case .downArrow: key = .downArrow
+            case .leftArrow: key = .leftArrow
+            case .rightArrow: key = .rightArrow
+            case .carriageReturn, .enter: key = .returnKey
+            case .tab: key = .tab
+            case .backTab: key = .tab
+            case .delete, .deleteForward: key = .delete
+            case nil:
+                if event.keyCode == Self.escapeKeyCode {
+                    key = .escape
+                } else if let character = event.charactersIgnoringModifiers?.first {
+                    key = .character(character)
+                } else {
+                    return nil
+                }
+            default:
+                return nil
+            }
+            self.init(
+                key: key,
+                modifiers: .init(event.modifierFlags)
+            )
+        }
     }
 #endif

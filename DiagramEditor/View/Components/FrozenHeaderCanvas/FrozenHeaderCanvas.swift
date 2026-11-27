@@ -4,10 +4,14 @@ struct FrozenHeaderCanvas {
     let content: any FrozenHeaderCanvasContent
     /// ピンチ操作で呼ぶ。引数は直前の呼び出しからの倍率。拡大・縮小しても、ピンチした位置の内容は動かない。
     var onMagnify: ((CGFloat) -> Void)?
-    /// 本体をクリック・タップしたときに呼ぶ。引数は本体の座標。
-    var onTapBody: ((CGPoint) -> Void)?
-    /// ポインタが動いたときに呼ぶ。引数は本体の座標で、ポインタが本体の外にある場合は `nil`。
-    var onHoverBody: ((CGPoint?) -> Void)?
+    var onPointerEvent: ((CanvasPointerEvent) -> Void)?
+    var onHover: ((CanvasLocation?) -> Void)?
+    /// `.ignored` なら、メニューのショートカットなどへ渡す。
+    var onKeyPress: ((CanvasKeyPress) -> KeyPress.Result)?
+    var cursor = CanvasCursor.arrow
+    var editingField: CanvasEditingField?
+    var revealRequest: CanvasRevealRequest?
+    var pasteboardActions: CanvasPasteboardActions?
 
     static var backgroundColor: Color {
         #if os(macOS)
@@ -29,11 +33,16 @@ struct FrozenHeaderCanvas {
             context: Context
         ) {
             view.onMagnify = onMagnify
-            view.onTapBody = onTapBody
-            view.onHoverBody = onHoverBody
+            view.onPointerEvent = onPointerEvent
+            view.onHover = onHover
+            view.onKeyPress = onKeyPress
+            view.pasteboardActions = pasteboardActions
             view.update(
                 content: content,
-                environment: context.environment
+                environment: context.environment,
+                cursor: cursor,
+                editingField: editingField,
+                revealRequest: revealRequest
             )
         }
     }
@@ -48,11 +57,12 @@ struct FrozenHeaderCanvas {
             context: Context
         ) {
             view.onMagnify = onMagnify
-            view.onTapBody = onTapBody
-            view.onHoverBody = onHoverBody
+            view.onPointerEvent = onPointerEvent
+            view.onHover = onHover
             view.update(
                 content: content,
-                environment: context.environment
+                environment: context.environment,
+                revealRequest: revealRequest
             )
         }
     }

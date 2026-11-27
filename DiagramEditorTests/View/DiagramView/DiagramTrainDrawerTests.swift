@@ -1,5 +1,5 @@
 import CoreGraphics
-import OuDiaKit
+import DiagramCore
 import Testing
 
 @testable import DiagramEditor
@@ -17,22 +17,23 @@ struct DiagramTrainDrawerTests {
         isTrainExpected: Bool
     ) {
         let stations: [Station] = [
-            .init(name: "A", timeType: .departure, scale: .major),
-            .init(name: "B", timeType: .departure, scale: .major),
+            .init(name: "A", timeFormat: .departure, scale: .major),
+            .init(name: "B", timeFormat: .departure, scale: .major),
         ]
+        let trainType = TrainType(name: "普通")
         let train = Train(
             direction: .down,
-            typeIndex: 0,
-            schedule: [
-                .init(arrivalStatus: .stop, departure: "1000"),
-                .init(arrivalStatus: .stop, arrival: "1010"),
+            trainTypeID: trainType.id,
+            stationTimes: [
+                stations[0].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 0)),
+                stations[1].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 10)),
             ]
         )
         let geometry = DiagramGeometry(
             stations: stations,
             trains: [train],
-            trainTypes: [],
-            distancesBetweenStations: [10]
+            trainTypes: [trainType],
+            spacing: .init(minutesBetweenStations: [10])
         )
         let drawer = DiagramTrainDrawer(
             geometry: geometry,
