@@ -150,6 +150,84 @@
             updateRevealRequest(revealRequest)
         }
 
+        override func rightMouseDown(with event: NSEvent) {
+            prepareContextMenu(for: event)
+            super.rightMouseDown(with: event)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let location = convert(
+                event.locationInWindow,
+                from: nil
+            )
+            let canvasLocation = currentLayout?.canvasLocation(
+                at: location,
+                offset: scrollOffset
+            )
+            let items = canvasLocation.flatMap { makeContextMenuItems?($0) } ?? []
+            guard !items.isEmpty else { return nil }
+
+            let menu = NSMenu()
+            for item in items {
+                switch item {
+                case let .action(title, perform):
+                    menu.addItem(
+                        ClosureMenuItem(
+                            title: title,
+                            perform: perform
+                        )
+                    )
+                case .separator:
+                    menu.addItem(.separator())
+                }
+            }
+            return menu
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            let location = convert(
+                event.locationInWindow,
+                from: nil
+            )
+            onHover?(
+                currentLayout?.canvasLocation(
+                    at: location,
+                    offset: scrollOffset
+                )
+            )
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            onHover?(nil)
+            NSCursor.arrow.set()
+        }
+
+        override func keyDown(with event: NSEvent) {
+            let keyPress = CanvasKeyPress(event)
+            let cancelsDrag = (pointerDown?.isDragging ?? false) && keyPress?.key == .escape
+            if cancelsDrag {
+                cancelDrag()
+                return
+            }
+
+            let result = keyPress.map { onKeyPress?($0) ?? .ignored } ?? .ignored
+            if result != .handled {
+                super.keyDown(with: event)
+            }
+        }
+
+        @objc func copy(_ sender: Any?) {
+            pasteboardActions?.copy()
+        }
+
+        @objc func cut(_ sender: Any?) {
+            pasteboardActions?.cut()
+        }
+
+        @objc func paste(_ sender: Any?) {
+            pasteboardActions?.paste()
+        }
+
         private func layoutScrollContent(
             previousBodySize: CGSize?,
             anchor: CGPoint?
@@ -221,8 +299,6 @@
             onMagnify?(factor)
         }
 
-        // MARK: - Pointer
-
         private func handleMouseDown(_ event: NSEvent) {
             let isControlClick = event.modifierFlags.contains(.control)
             let contextMenu = isControlClick ? menu(for: event) : nil
@@ -238,7 +314,10 @@
 
             window?.makeFirstResponder(self)
 
-            let location = convert(event.locationInWindow, from: nil)
+            let location = convert(
+                event.locationInWindow,
+                from: nil
+            )
             let canvasLocation = currentLayout?.canvasLocation(
                 at: location,
                 offset: scrollOffset
@@ -256,7 +335,10 @@
         private func handleMouseDragged(_ event: NSEvent) {
             guard var pointerDown else { return }
 
-            let location = convert(event.locationInWindow, from: nil)
+            let location = convert(
+                event.locationInWindow,
+                from: nil
+            )
             if !pointerDown.isDragging {
                 let distance = hypot(
                     location.x - pointerDown.viewLocation.x,
@@ -291,7 +373,10 @@
 
             self.pointerDown = nil
             stopAutoscroll()
-            let location = convert(event.locationInWindow, from: nil)
+            let location = convert(
+                event.locationInWindow,
+                from: nil
+            )
             if pointerDown.isDragging {
                 let position = dragPosition(
                     at: location,
@@ -431,39 +516,11 @@
             lastDragLocation = nil
         }
 
-        override func rightMouseDown(with event: NSEvent) {
-            prepareContextMenu(for: event)
-            super.rightMouseDown(with: event)
-        }
-
-        override func menu(for event: NSEvent) -> NSMenu? {
-            let location = convert(event.locationInWindow, from: nil)
-            let canvasLocation = currentLayout?.canvasLocation(
-                at: location,
-                offset: scrollOffset
-            )
-            let items = canvasLocation.flatMap { makeContextMenuItems?($0) } ?? []
-            guard !items.isEmpty else { return nil }
-
-            let menu = NSMenu()
-            for item in items {
-                switch item {
-                case let .action(title, perform):
-                    menu.addItem(
-                        ClosureMenuItem(
-                            title: title,
-                            perform: perform
-                        )
-                    )
-                case .separator:
-                    menu.addItem(.separator())
-                }
-            }
-            return menu
-        }
-
         private func prepareContextMenu(for event: NSEvent) {
-            let location = convert(event.locationInWindow, from: nil)
+            let location = convert(
+                event.locationInWindow,
+                from: nil
+            )
             let canvasLocation = currentLayout?.canvasLocation(
                 at: location,
                 offset: scrollOffset
@@ -476,21 +533,6 @@
             }
         }
 
-        override func mouseMoved(with event: NSEvent) {
-            let location = convert(event.locationInWindow, from: nil)
-            onHover?(
-                currentLayout?.canvasLocation(
-                    at: location,
-                    offset: scrollOffset
-                )
-            )
-        }
-
-        override func mouseExited(with event: NSEvent) {
-            onHover?(nil)
-            NSCursor.arrow.set()
-        }
-
         private func updateCursor(_ newCursor: CanvasCursor) {
             guard newCursor != cursor else { return }
 
@@ -501,38 +543,6 @@
             case .closedHand: NSCursor.closedHand.set()
             }
         }
-
-        // MARK: - Keyboard
-
-        override func keyDown(with event: NSEvent) {
-            let keyPress = CanvasKeyPress(event)
-            let cancelsDrag = (pointerDown?.isDragging ?? false) && keyPress?.key == .escape
-            if cancelsDrag {
-                cancelDrag()
-                return
-            }
-
-            let result = keyPress.map { onKeyPress?($0) ?? .ignored } ?? .ignored
-            if result != .handled {
-                super.keyDown(with: event)
-            }
-        }
-
-        // MARK: - Pasteboard
-
-        @objc func copy(_ sender: Any?) {
-            pasteboardActions?.copy()
-        }
-
-        @objc func cut(_ sender: Any?) {
-            pasteboardActions?.cut()
-        }
-
-        @objc func paste(_ sender: Any?) {
-            pasteboardActions?.paste()
-        }
-
-        // MARK: - Editing field
 
         private func updateEditingField(_ newEditingField: CanvasEditingField?) {
             let isSameField = newEditingField?.id == editingField?.id
@@ -591,8 +601,6 @@
             window?.makeFirstResponder(self)
             editingField.onCancel()
         }
-
-        // MARK: - Reveal
 
         private func updateRevealRequest(_ newRevealRequest: CanvasRevealRequest?) {
             guard newRevealRequest != revealRequest else { return }
@@ -723,7 +731,7 @@
         }
     }
 
-    private final class EditingTextField: NSTextField, NSTextFieldDelegate {
+    private final class EditingTextField: NSTextField {
         var onCommit: ((CanvasEditingField.CommitMove) -> Void)?
         var onCancel: (() -> Void)?
 
@@ -733,14 +741,19 @@
             delegate = self
             alignment = .center
             focusRingType = .exterior
-            font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+            font = .monospacedDigitSystemFont(
+                ofSize: 11,
+                weight: .regular
+            )
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
+    }
 
+    extension EditingTextField: NSTextFieldDelegate {
         func control(
             _ control: NSControl,
             textView: NSTextView,
