@@ -89,6 +89,14 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         }
     }
 
+    func offset(leftAlignedTo time: TrainTime) -> CGPoint {
+        let minutes = CGFloat(time.secondsSinceMidnight) / 60
+        return .init(
+            x: minutes * scale.horizontal,
+            y: 0
+        )
+    }
+
     /// `point` は本体の座標
     func hitTarget(at point: CGPoint) -> DiagramHitTarget? {
         trainDrawer.hitTarget(at: point)

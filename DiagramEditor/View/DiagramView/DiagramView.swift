@@ -68,6 +68,7 @@ struct DiagramView: View {
                 FrozenHeaderCanvas(
                     content: content,
                     scrollPosition: scrollPosition,
+                    initialOffset: content.offset(leftAlignedTo: route.diagramStartTime),
                     onMagnify: { factor in
                         diagramViewState.scale = diagramViewState.scale.scaled(
                             horizontally: factor,

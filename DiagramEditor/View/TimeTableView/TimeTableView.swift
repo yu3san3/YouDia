@@ -281,7 +281,9 @@ struct TimeTableView: View {
             .map(\.trainID)
             .first { selection.trainIDs.contains($0) }
         let selectedColumnRect = leftmostSelectedTrainID.flatMap(content.columnRect)
-        guard let rect = focusedRect ?? selectedColumnRect else {
+        let target: (rect: CGRect, placement: CanvasRevealRequest.Placement)? =
+            focusedRect.map { ($0, .nearestEdge) } ?? selectedColumnRect.map { ($0, .leadingEdge) }
+        guard let target else {
             needsReveal = true
             return
         }
@@ -289,7 +291,8 @@ struct TimeTableView: View {
         needsReveal = false
         revealRequest = .init(
             id: (revealRequest?.id ?? 0) + 1,
-            bodyRect: rect
+            bodyRect: target.rect,
+            placement: target.placement
         )
     }
 }

@@ -18,6 +18,7 @@
         private let canvasView: CanvasView
         private let editingTextField = EditingTextField()
         private let scrollPosition: CanvasScrollPosition
+        private let initialOffset: CGPoint?
         private var magnificationAnchor: CGPoint?
         private var previousMagnification: CGFloat = 0
         private var pointerDown: PointerDown?
@@ -45,10 +46,12 @@
 
         init(
             frame frameRect: NSRect,
-            scrollPosition: CanvasScrollPosition
+            scrollPosition: CanvasScrollPosition,
+            initialOffset: CGPoint?
         ) {
             canvasView = .init(scrollView: scrollView)
             self.scrollPosition = scrollPosition
+            self.initialOffset = initialOffset
 
             super.init(frame: frameRect)
 
@@ -154,7 +157,8 @@
                 guard !bounds.isEmpty else { return }
 
                 hasRestoredScrollPosition = true
-                let restoredOffset = layout.offset(restoring: scrollPosition.offset ?? scrollOffset)
+                let offsetToRestore = scrollPosition.offset ?? initialOffset ?? scrollOffset
+                let restoredOffset = layout.offset(restoring: offsetToRestore)
                 if restoredOffset != scrollOffset {
                     scroll(to: restoredOffset)
                 }
@@ -398,6 +402,7 @@
 
             let offset = layout.offset(
                 revealing: newRevealRequest.bodyRect,
+                placement: newRevealRequest.placement,
                 from: scrollOffset
             )
             if offset != scrollOffset {

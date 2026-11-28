@@ -66,6 +66,12 @@ struct CanvasEditingField {
 struct CanvasRevealRequest: Equatable {
     let id: Int
     let bodyRect: CGRect
+    let placement: Placement
+
+    enum Placement {
+        case nearestEdge
+        case leadingEdge
+    }
 }
 
 /// スクロールのたびに書き込むため、SwiftUI の再描画を起こさないよう `@Observable` にしない。

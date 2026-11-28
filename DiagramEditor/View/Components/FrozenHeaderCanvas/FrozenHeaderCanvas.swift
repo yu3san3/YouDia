@@ -3,6 +3,8 @@ import SwiftUI
 struct FrozenHeaderCanvas {
     let content: any FrozenHeaderCanvasContent
     let scrollPosition: CanvasScrollPosition
+    /// `scrollPosition` に位置が無いときに、最初に表示する位置。本体の座標で、表示領域の左上に来る点を表す。
+    var initialOffset: CGPoint?
     /// ピンチ操作で呼ぶ。引数は直前の呼び出しからの倍率。拡大・縮小しても、ピンチした位置の内容は動かない。
     var onMagnify: ((CGFloat) -> Void)?
     var onPointerEvent: ((CanvasPointerEvent) -> Void)?
@@ -28,7 +30,8 @@ struct FrozenHeaderCanvas {
         func makeNSView(context: Context) -> FrozenHeaderCanvasView {
             .init(
                 frame: .zero,
-                scrollPosition: scrollPosition
+                scrollPosition: scrollPosition,
+                initialOffset: initialOffset
             )
         }
 
@@ -55,7 +58,8 @@ struct FrozenHeaderCanvas {
         func makeUIView(context: Context) -> FrozenHeaderCanvasView {
             .init(
                 frame: .zero,
-                scrollPosition: scrollPosition
+                scrollPosition: scrollPosition,
+                initialOffset: initialOffset
             )
         }
 

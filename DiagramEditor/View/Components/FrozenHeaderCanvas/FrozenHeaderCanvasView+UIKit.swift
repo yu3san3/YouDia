@@ -6,6 +6,7 @@
         private let scrollView = UIScrollView()
         private let canvasView: CanvasView
         private let scrollPosition: CanvasScrollPosition
+        private let initialOffset: CGPoint?
         private var magnificationAnchor: CGPoint?
         private var revealRequest: CanvasRevealRequest?
         private var hasRestoredScrollPosition = false
@@ -16,10 +17,12 @@
 
         init(
             frame: CGRect,
-            scrollPosition: CanvasScrollPosition
+            scrollPosition: CanvasScrollPosition,
+            initialOffset: CGPoint?
         ) {
             canvasView = .init(scrollView: scrollView)
             self.scrollPosition = scrollPosition
+            self.initialOffset = initialOffset
 
             super.init(frame: frame)
 
@@ -99,6 +102,7 @@
             )
             scrollView.contentOffset = layout.offset(
                 revealing: newRevealRequest.bodyRect,
+                placement: newRevealRequest.placement,
                 from: scrollView.contentOffset
             )
         }
@@ -124,7 +128,7 @@
 
                 hasRestoredScrollPosition = true
                 let restoredOffset = layout.offset(
-                    restoring: scrollPosition.offset ?? previousOffset
+                    restoring: scrollPosition.offset ?? initialOffset ?? previousOffset
                 )
                 if restoredOffset != previousOffset {
                     scrollView.contentOffset = restoredOffset
