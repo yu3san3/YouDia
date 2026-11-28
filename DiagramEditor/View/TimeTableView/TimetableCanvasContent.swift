@@ -8,7 +8,8 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let rowHeight: CGFloat = 20
         static let stationColumnWidth: CGFloat = 96
         static let trainNameHeight: CGFloat = 110
-        static let remarkHeight: CGFloat = 110
+        static let remarkHeight: CGFloat = 200
+        static let remarkMaxColumnCount = 2
         static let fontSize: CGFloat = 11
         static let textPadding: CGFloat = 3
         static let borderWidth: CGFloat = 0.5
@@ -424,6 +425,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             textRenderer.drawVertically(
                 trainColumn.remark,
                 in: remarkRect.insetBy(dx: 0, dy: Const.textPadding),
+                maxColumnCount: Const.remarkMaxColumnCount,
                 color: textColor,
                 context: context
             )
