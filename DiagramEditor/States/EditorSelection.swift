@@ -29,6 +29,11 @@ final class EditorSelection {
         }
     }
 
+    func selectTrainClearingFocus(_ trainID: Train.ID?) {
+        selectTrain(trainID)
+        focusedCell = nil
+    }
+
     func toggleTrain(_ trainID: Train.ID) {
         if trainIDs.contains(trainID) {
             trainIDs.remove(trainID)

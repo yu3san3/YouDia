@@ -66,6 +66,19 @@ struct TimetableEditingActions {
         }
     }
 
+    func shiftWholeTrainTimes(by minutes: Int) {
+        edit("ShiftTimes") { route in
+            for trainID in selection.trainIDs {
+                try route.shiftTimes(
+                    ofTrain: trainID,
+                    in: timetableID,
+                    by: minutes,
+                    scope: .wholeTrain
+                )
+            }
+        }
+    }
+
     func setHandling(_ handling: StationHandling) {
         guard let focusedStationID else { return }
 

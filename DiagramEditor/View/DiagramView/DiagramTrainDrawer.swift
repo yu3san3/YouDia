@@ -167,8 +167,21 @@ struct DiagramTrainDrawer {
             .id
     }
 
-    /// `point` は本体の座標。
-    func hitTarget(at point: CGPoint) -> DiagramHitTarget? {
+    func hitTarget(
+        at point: CGPoint,
+        preferring preferredTrainIDs: Set<Train.ID>
+    ) -> DiagramHitTarget? {
+        let preferredCellDistance = nearestCellDistance(
+            to: point,
+            among: shownTrainPaths(of: preferredTrainIDs)
+        )
+        let preferredCell = preferredCellDistance.flatMap { cellDistance in
+            cellDistance.distance <= Const.stationHitTolerance ? cellDistance.cell : nil
+        }
+        if let preferredCell {
+            return .cell(preferredCell)
+        }
+
         let trainID = trainID(at: point)
         let trainPath = geometry.trainPaths.first { $0.id == trainID }
         guard
@@ -176,24 +189,83 @@ struct DiagramTrainDrawer {
             let trainPath
         else { return nil }
 
-        let stationDistances = trainPath.visits.flatMap { visit in
-            visit.minutes.flatMap { minute in
-                let stationPoint = coordinates.point(CGPoint(x: minute, y: visit.distance))
-                return dayShifts.map { shift in
-                    (
-                        stationID: visit.stationID,
-                        distance: hypot(stationPoint.x + shift - point.x, stationPoint.y - point.y)
+        let lineCellDistance = nearestCellDistance(
+            to: point,
+            among: [trainPath]
+        )
+        guard
+            let lineCellDistance,
+            lineCellDistance.distance <= Const.stationHitTolerance
+        else { return .line(trainID) }
+
+        return .cell(lineCellDistance.cell)
+    }
+
+    /// 表示する向きの列車だけから探す。
+    func point(of cell: TimetableCell) -> CGPoint? {
+        let trainPath = shownTrainPaths(of: [cell.trainID]).first
+        let visit = trainPath?.visits.first { $0.stationID == cell.stationID }
+        let time = visit?.selectableTimes.first { $0.kind == cell.kind }
+        guard
+            let visit,
+            let time
+        else { return nil }
+
+        return coordinates.point(
+            .init(
+                x: time.minute,
+                y: visit.distance
+            )
+        )
+    }
+
+    /// 表示する向きの列車だけから探す。
+    func nearestCell(
+        to point: CGPoint,
+        ofTrains trainIDs: Set<Train.ID>
+    ) -> TimetableCell? {
+        nearestCellDistance(
+            to: point,
+            among: shownTrainPaths(of: trainIDs)
+        )?.cell
+    }
+
+    private func shownTrainPaths(of trainIDs: Set<Train.ID>) -> [DiagramGeometry.TrainPath] {
+        geometry.trainPaths.filter { trainPath in
+            trainIDs.contains(trainPath.id) && shownDirections.contains(trainPath.direction)
+        }
+    }
+
+    private func nearestCellDistance(
+        to point: CGPoint,
+        among trainPaths: [DiagramGeometry.TrainPath]
+    ) -> (cell: TimetableCell, distance: CGFloat)? {
+        let cellDistances = trainPaths.flatMap { trainPath in
+            trainPath.visits.flatMap { visit in
+                visit.selectableTimes.flatMap { time in
+                    let stationPoint = coordinates.point(
+                        .init(
+                            x: time.minute,
+                            y: visit.distance
+                        )
                     )
+                    return dayShifts.map { shift in
+                        (
+                            cell: TimetableCell(
+                                trainID: trainPath.id,
+                                stationID: visit.stationID,
+                                kind: time.kind
+                            ),
+                            distance: hypot(
+                                stationPoint.x + shift - point.x,
+                                stationPoint.y - point.y
+                            )
+                        )
+                    }
                 }
             }
         }
-        let nearestStation = stationDistances.min { $0.distance < $1.distance }
-        let isOnStation = nearestStation.map { $0.distance <= Const.stationHitTolerance } ?? false
-
-        return .init(
-            trainID: trainID,
-            stationID: isOnStation ? nearestStation?.stationID : nil
-        )
+        return cellDistances.min { $0.distance < $1.distance }
     }
 
     /// 表示する向きの列車と、そのうち `rect` にかかる折れ線
@@ -581,8 +653,21 @@ enum TrainLabelVisibility {
     case emphasizedTrainsOnly
 }
 
-/// ダイヤグラムでつかんだもの。`stationID` が `nil` なら線の途中をつかんでいる。
-struct DiagramHitTarget: Equatable {
-    let trainID: Train.ID
-    let stationID: Station.ID?
+enum DiagramHitTarget: Equatable {
+    case line(Train.ID)
+    case cell(TimetableCell)
+
+    var trainID: Train.ID {
+        switch self {
+        case let .line(trainID): trainID
+        case let .cell(cell): cell.trainID
+        }
+    }
+
+    var cell: TimetableCell? {
+        switch self {
+        case .line: nil
+        case let .cell(cell): cell
+        }
+    }
 }

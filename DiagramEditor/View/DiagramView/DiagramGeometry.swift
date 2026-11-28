@@ -108,7 +108,8 @@ extension DiagramGeometry {
                 return .init(
                     stationID: station.id,
                     distance: distance,
-                    stationTime: stationTime
+                    stationTime: stationTime,
+                    kindsInTimetable: station.timeFormat.timeKinds(for: train.direction)
                 )
             }
             let points = visits.flatMap { visit in
@@ -158,26 +159,45 @@ extension DiagramGeometry {
         let stationID: Station.ID
         let distance: CGFloat
         let isStop: Bool
-        let minutes: [CGFloat]
+        let times: [Time]
+
+        var minutes: [CGFloat] { times.map(\.minute) }
+
+        /// ダイヤグラム上で選べる時刻
+        var selectableTimes: [Time] { times.filter(\.hasTimetableRow) }
 
         init?(
             stationID: Station.ID,
             distance: CGFloat,
-            stationTime: StationTime
+            stationTime: StationTime,
+            kindsInTimetable: [StationTime.TimeKind]
         ) {
-            let minutes = [stationTime.arrival, stationTime.departure].compactMap { time in
-                time.map { CGFloat($0.secondsSinceMidnight) / 60 }
+            let times = [StationTime.TimeKind.arrival, .departure].compactMap { kind in
+                stationTime.time(of: kind).map { time in
+                    Time(
+                        kind: kind,
+                        minute: CGFloat(time.secondsSinceMidnight) / 60,
+                        hasTimetableRow: kindsInTimetable.contains(kind)
+                    )
+                }
             }
             let isRunning = stationTime.handling != .notGoThrough
             guard
                 isRunning,
-                !minutes.isEmpty
+                !times.isEmpty
             else { return nil }
 
             self.stationID = stationID
             self.distance = distance
             self.isStop = stationTime.handling == .stop
-            self.minutes = minutes
+            self.times = times
+        }
+
+        struct Time: Sendable {
+            let kind: StationTime.TimeKind
+            let minute: CGFloat
+            /// 時刻表に行がなく編集できない時刻は、線を引くのにだけ使う。
+            let hasTimetableRow: Bool
         }
     }
 

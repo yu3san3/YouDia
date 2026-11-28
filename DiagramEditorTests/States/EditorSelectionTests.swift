@@ -136,6 +136,21 @@ struct EditorSelectionTests {
         #expect(selection.focusedCell == expected)
     }
 
+    @Test("フォーカスのある列車を選び直した場合、フォーカスが残る")
+    func reselectFocusedTrainKeepsFocus() {
+        let cell = TimetableCell(
+            trainID: Self.trainIDs[0],
+            stationID: Station.ID(),
+            kind: .departure
+        )
+        let selection = EditorSelection()
+        selection.focus(cell)
+
+        selection.selectTrain(Self.trainIDs[0])
+
+        #expect(selection.focusedCell == cell)
+    }
+
     struct TimetableCellTests {
         @Test(
             "先頭のセルを求めた場合、列車の向きで最初に通る駅の、最初に並ぶ時刻の種類のセルになる",

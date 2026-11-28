@@ -14,6 +14,12 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         static let gridColor = Color.gray.opacity(0.5)
         static let minimumGridSpacing: CGFloat = 4
         static let minutesPerHour = 60
+        static let revealMargin: CGFloat = 160
+        static let ringColor = Color.indigo
+        static let hoverRingLineWidth: CGFloat = 1.5
+        static let ringRadius: CGFloat = 6
+        static let focusRingLineWidth: CGFloat = 2.5
+        static let ringOutlineWidth: CGFloat = 2
     }
 
     let loopsHorizontally = true
@@ -22,6 +28,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     private let coordinates: DiagramCoordinates
     private let trainDrawer: DiagramTrainDrawer
     private let textRenderer: CanvasTextRenderer
+    private let focusedPoint: CGPoint?
+    private let hoveredPoint: CGPoint?
 
     var bodySize: CGSize {
         .init(
@@ -41,20 +49,26 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         scale: DiagramScale,
         shownDirections: Set<TrainDirection>,
         emphasizedTrainIDs: Set<Train.ID>,
-        trainLabelVisibility: TrainLabelVisibility
+        trainLabelVisibility: TrainLabelVisibility,
+        focusedCell: TimetableCell? = nil,
+        hoveredCell: TimetableCell? = nil
     ) {
         let coordinates = DiagramCoordinates(scale: scale)
-
-        self.geometry = geometry
-        self.coordinates = coordinates
-        self.trainDrawer = .init(
+        let trainDrawer = DiagramTrainDrawer(
             geometry: geometry,
             coordinates: coordinates,
             shownDirections: shownDirections,
             emphasizedTrainIDs: emphasizedTrainIDs,
             labelVisibility: trainLabelVisibility
         )
+
+        self.geometry = geometry
+        self.coordinates = coordinates
+        self.trainDrawer = trainDrawer
         self.textRenderer = .init(fontSize: Const.fontSize)
+        self.focusedPoint = focusedCell.flatMap(trainDrawer.point)
+        self.hoveredPoint =
+            hoveredCell == focusedCell ? nil : hoveredCell.flatMap(trainDrawer.point)
     }
 
     func draw(
@@ -99,6 +113,22 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
                 context: context,
                 environment: environment
             )
+            if let hoveredPoint {
+                drawRing(
+                    at: hoveredPoint,
+                    lineWidth: Const.hoverRingLineWidth,
+                    context: context,
+                    environment: environment
+                )
+            }
+            if let focusedPoint {
+                drawRing(
+                    at: focusedPoint,
+                    lineWidth: Const.focusRingLineWidth,
+                    context: context,
+                    environment: environment
+                )
+            }
         }
     }
 
@@ -110,13 +140,77 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
-    /// `point` は本体の座標
-    func hitTarget(at point: CGPoint) -> DiagramHitTarget? {
-        trainDrawer.hitTarget(at: point)
+    func hitTarget(
+        at point: CGPoint,
+        preferring preferredTrainIDs: Set<Train.ID>
+    ) -> DiagramHitTarget? {
+        trainDrawer.hitTarget(
+            at: point,
+            preferring: preferredTrainIDs
+        )
+    }
+
+    func rectToReveal(for cell: TimetableCell) -> CGRect? {
+        let point = trainDrawer.point(of: cell)
+        return point.map { point in
+            CGRect(
+                origin: point,
+                size: .zero
+            )
+            .insetBy(
+                dx: -Const.revealMargin,
+                dy: -Const.revealMargin
+            )
+        }
+    }
+
+    func nearestCell(
+        to point: CGPoint,
+        ofTrains trainIDs: Set<Train.ID>
+    ) -> TimetableCell? {
+        trainDrawer.nearestCell(
+            to: point,
+            ofTrains: trainIDs
+        )
     }
 
     private static func stationLineWidth(of station: DiagramGeometry.StationMark) -> CGFloat {
         station.isMajor ? Const.majorStationLineWidth : Const.regularStationLineWidth
+    }
+
+    private func drawRing(
+        at point: CGPoint,
+        lineWidth: CGFloat,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        let ringRects = [-coordinates.dayWidth, 0, coordinates.dayWidth].map { dayShift in
+            CGRect(
+                x: point.x + dayShift - Const.ringRadius,
+                y: point.y - Const.ringRadius,
+                width: Const.ringRadius * 2,
+                height: Const.ringRadius * 2
+            )
+        }
+        let outlineColor = FrozenHeaderCanvas.backgroundColor.resolve(in: environment).cgColor
+        let resolvedRingColor = Const.ringColor.resolve(in: environment).cgColor
+
+        context.saveGState()
+        context.setLineDash(
+            phase: 0,
+            lengths: []
+        )
+        context.setStrokeColor(outlineColor)
+        context.setLineWidth(lineWidth + Const.ringOutlineWidth * 2)
+        for rect in ringRects {
+            context.strokeEllipse(in: rect)
+        }
+        context.setStrokeColor(resolvedRingColor)
+        context.setLineWidth(lineWidth)
+        for rect in ringRects {
+            context.strokeEllipse(in: rect)
+        }
+        context.restoreGState()
     }
 
     private func drawTimes(

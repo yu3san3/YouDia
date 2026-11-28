@@ -97,8 +97,10 @@ struct TimetableWorkspaceView: View {
                     DiagramPane(
                         route: route,
                         timetableID: timetableID,
+                        timetableDirection: direction,
                         diagramViewState: diagramViewState,
                         selection: selection,
+                        actions: actions,
                         scrollPosition: diagramScrollPosition,
                         onOpenTrain: onOpenTrain
                     )
@@ -137,8 +139,10 @@ struct TimetableWorkspaceView: View {
     private struct DiagramPane: View {
         let route: Route
         let timetableID: Timetable.ID
+        let timetableDirection: TrainDirection
         let diagramViewState: DiagramViewState
         let selection: EditorSelection
+        let actions: TimetableEditingActions?
         let scrollPosition: CanvasScrollPosition
         var onOpenTrain: (() -> Void)?
 
@@ -146,9 +150,11 @@ struct TimetableWorkspaceView: View {
             DiagramView(
                 route: route,
                 timetableID: timetableID,
+                timetableDirection: timetableDirection,
                 diagramViewState: diagramViewState,
                 selection: selection,
                 scrollPosition: scrollPosition,
+                actions: actions,
                 onOpenTrain: onOpenTrain
             )
             .frame(minWidth: Const.minPaneWidth, minHeight: Const.minPaneHeight)
