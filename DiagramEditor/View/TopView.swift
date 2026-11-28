@@ -24,9 +24,14 @@ struct TopView: View {
     @State private var isInspectorPresented = false
     @State private var isRemarkFocusRequested = false
     @State private var isStationTimeCopyPresented = false
+    @State private var editingError: (any Error)?
 
     private var isDiagramShown: Bool {
-        selectedTimetableID != nil && layout != .timetable
+        selectedTimetableID != nil && layout.showsDiagram
+    }
+
+    private var isTimetableShown: Bool {
+        selectedTimetableID != nil && layout.showsTimetable
     }
 
     private var selectedTimetableID: Timetable.ID? {
@@ -70,6 +75,9 @@ struct TopView: View {
             pasteShiftMinutes: pasteShiftMinutes,
             onRequestStationTimeCopy: {
                 isStationTimeCopyPresented = true
+            },
+            onEditingFailure: { error in
+                editingError = error
             }
         )
     }
@@ -109,22 +117,27 @@ struct TopView: View {
                 )
                 .inspectorColumnWidth(min: 240, ideal: 280)
             }
-        }
-        .toolbar {
-            if selectedTimetableID != nil {
-                TimetableToolbar(
-                    layout: $layout,
-                    timetableDirection: $timetableDirection,
-                    diagramViewState: diagramViewState
-                )
+            .toolbar {
+                if selectedTimetableID != nil {
+                    TimetableToolbar(
+                        layout: $layout,
+                        timetableDirection: $timetableDirection,
+                        diagramViewState: diagramViewState
+                    )
 
-                ToolbarItem {
-                    Button {
-                        isInspectorPresented.toggle()
-                    } label: {
-                        Label("TrainProperties", systemImage: "sidebar.trailing")
+                    ToolbarSpacer(.fixed)
+
+                    ToolbarItem {
+                        Button {
+                            isInspectorPresented.toggle()
+                        } label: {
+                            Label("TrainProperties", systemImage: "sidebar.trailing")
+                        }
+                        .help("TrainPropertiesHelp")
+                        #if os(iOS)
+                            .keyboardShortcut("i", modifiers: .command)
+                        #endif
                     }
-                    .keyboardShortcut("i", modifiers: .command)
                 }
             }
         }
@@ -141,6 +154,12 @@ struct TopView: View {
         .focusedSceneValue(\.timetableEditingActions, timetableEditingActions)
         .focusedSceneValue(\.printingActions, printingActions)
         .focusedSceneValue(\.diagramViewState, isDiagramShown ? diagramViewState : nil)
+        .focusedSceneValue(\.editorLayout, selectedTimetableID != nil ? $layout : nil)
+        .focusedSceneValue(\.timetableDirection, isTimetableShown ? $timetableDirection : nil)
+        .focusedSceneValue(
+            \.isInspectorPresented,
+            selectedTimetableID != nil ? $isInspectorPresented : nil
+        )
         .sheet(isPresented: $isStationTimeCopyPresented) {
             if let timetableEditingActions {
                 StationTimeCopySheet(
@@ -148,6 +167,18 @@ struct TopView: View {
                     onCopy: timetableEditingActions.copyTimes
                 )
             }
+        }
+        .alert(
+            "CannotEdit",
+            isPresented: .init(
+                get: { editingError != nil },
+                set: { if !$0 { editingError = nil } }
+            ),
+            presenting: editingError
+        ) { _ in
+            Button("OK") {}
+        } message: { error in
+            Text(error.localizedDescription)
         }
         .onChange(of: sidebarSelection) {
             editorSelection.selectTrains([])
@@ -242,91 +273,79 @@ struct TopView: View {
 
         let diagramViewState: DiagramViewState
 
-        private var showsTimetable: Bool { layout != .diagram }
-
-        private var showsDiagram: Bool { layout != .timetable }
-
         var body: some ToolbarContent {
             ToolbarItem {
                 Picker("Layout", selection: $layout) {
-                    Label("TimetableOnly", systemImage: "tablecells")
-                        .tag(EditorLayout.timetable)
-
-                    Label("DiagramOnly", systemImage: "chart.xyaxis.line")
-                        .tag(EditorLayout.diagram)
-
-                    Label("SplitVertically", systemImage: "rectangle.split.1x2")
-                        .tag(EditorLayout.splitVertically)
-
-                    Label("SplitHorizontally", systemImage: "rectangle.split.2x1")
-                        .tag(EditorLayout.splitHorizontally)
+                    ForEach(EditorLayout.allCases, id: \.self) { option in
+                        Label(option.title, systemImage: option.systemImage)
+                            .help(option.title)
+                    }
                 }
                 .pickerStyle(.segmented)
             }
 
-            if showsTimetable {
+            if layout.showsTimetable {
                 ToolbarItem {
                     Picker("Direction", selection: $timetableDirection) {
-                        Text("DownTimetable")
+                        Text("Down")
+                            .help("DownTimetable")
                             .tag(TrainDirection.down)
 
-                        Text("UpTimetable")
+                        Text("Up")
+                            .help("UpTimetable")
                             .tag(TrainDirection.up)
                     }
                     .pickerStyle(.segmented)
                 }
             }
 
-            if showsDiagram {
+            if layout.showsDiagram {
                 ToolbarItemGroup {
                     @Bindable var diagramViewState = diagramViewState
 
                     Toggle(isOn: $diagramViewState.showsDownTrains) {
                         Label("ShowDownTrains", systemImage: "arrow.down.right")
                     }
+                    .help("ShowDownTrains")
 
                     Toggle(isOn: $diagramViewState.showsUpTrains) {
                         Label("ShowUpTrains", systemImage: "arrow.up.right")
                     }
+                    .help("ShowUpTrains")
                 }
 
-                ToolbarItemGroup {
-                    Button {
-                        diagramViewState.scale = diagramViewState.scale.scaled(horizontally: 2)
-                    } label: {
-                        Label(
-                            "IncreaseWidth",
-                            systemImage: "arrow.left.and.line.vertical.and.arrow.right"
-                        )
-                    }
+                #if os(iOS)
+                    // iOS にはメニューバーがないため、拡大・縮小をツールバーに残す。
+                    ToolbarItemGroup {
+                        Button(action: diagramViewState.zoomInHorizontally) {
+                            Label(
+                                "IncreaseWidth",
+                                systemImage: "arrow.left.and.line.vertical.and.arrow.right"
+                            )
+                        }
 
-                    Button {
-                        diagramViewState.scale = diagramViewState.scale.scaled(horizontally: 0.5)
-                    } label: {
-                        Label(
-                            "DecreaseWidth",
-                            systemImage: "arrow.right.and.line.vertical.and.arrow.left"
-                        )
-                    }
+                        Button(action: diagramViewState.zoomOutHorizontally) {
+                            Label(
+                                "DecreaseWidth",
+                                systemImage: "arrow.right.and.line.vertical.and.arrow.left"
+                            )
+                        }
 
-                    Button {
-                        diagramViewState.scale = diagramViewState.scale.scaled(vertically: 2)
-                    } label: {
-                        Label(
-                            "IncreaseHeight",
-                            systemImage: "arrow.up.and.line.horizontal.and.arrow.down"
-                        )
-                    }
+                        Button(action: diagramViewState.zoomInVertically) {
+                            Label(
+                                "IncreaseHeight",
+                                systemImage: "arrow.up.and.line.horizontal.and.arrow.down"
+                            )
+                        }
 
-                    Button {
-                        diagramViewState.scale = diagramViewState.scale.scaled(vertically: 0.5)
-                    } label: {
-                        Label(
-                            "DecreaseHeight",
-                            systemImage: "arrow.down.and.line.horizontal.and.arrow.up"
-                        )
+                        Button(action: diagramViewState.zoomOutVertically) {
+                            Label(
+                                "DecreaseHeight",
+                                systemImage: "arrow.down.and.line.horizontal.and.arrow.up"
+                            )
+                        }
                     }
-                }
+                #endif
             }
         }
     }

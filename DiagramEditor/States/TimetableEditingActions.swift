@@ -11,6 +11,7 @@ struct TimetableEditingActions {
     let clipboard: TrainClipboard
     let pasteShiftMinutes: Int
     var onRequestStationTimeCopy: (() -> Void)?
+    let onEditingFailure: (any Error) -> Void
 
     var hasFocusedCell: Bool { selection.focusedCell != nil }
 
@@ -32,14 +33,19 @@ struct TimetableEditingActions {
         _ text: String,
         at cell: TimetableCell
     ) throws {
-        try document.edit("EnterTime", undoManager: undoManager) { route in
-            try route.enterTime(
-                text,
-                ofTrain: cell.trainID,
-                in: timetableID,
-                at: cell.stationID,
-                kind: cell.kind
-            )
+        do {
+            try document.edit("EnterTime", undoManager: undoManager) { route in
+                try route.enterTime(
+                    text,
+                    ofTrain: cell.trainID,
+                    in: timetableID,
+                    at: cell.stationID,
+                    kind: cell.kind
+                )
+            }
+        } catch {
+            onEditingFailure(error)
+            throw error
         }
     }
 
@@ -372,9 +378,7 @@ struct TimetableEditingActions {
         do {
             try document.edit(actionName, undoManager: undoManager, body)
         } catch {
-            #if os(macOS)
-                NSSound.beep()
-            #endif
+            onEditingFailure(error)
         }
     }
 }

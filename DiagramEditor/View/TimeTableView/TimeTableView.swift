@@ -442,9 +442,6 @@ struct TimeTableView: View {
                     at: cell
                 )
             } catch {
-                #if os(macOS)
-                    NSSound.beep()
-                #endif
                 return
             }
         }

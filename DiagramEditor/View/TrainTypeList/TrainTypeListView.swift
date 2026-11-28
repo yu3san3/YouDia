@@ -10,7 +10,7 @@ struct TrainTypeListView: View {
     @Environment(\.self) private var environment
 
     @State private var selection: Set<TrainType.ID> = []
-    @State private var editingError: RouteEditingError?
+    @State private var editingError: (any Error)?
 
     var body: some View {
         Table(trainTypes, selection: $selection) {
@@ -157,10 +157,7 @@ struct TrainTypeListView: View {
         ) { _ in
             Button("OK") {}
         } message: { error in
-            switch error {
-            case .lastTrainType: Text("CannotDeleteLastTrainType")
-            default: Text("CannotDeleteTrainTypeInUse")
-            }
+            Text(error.localizedDescription)
         }
     }
 
@@ -259,7 +256,7 @@ struct TrainTypeListView: View {
             }
             selection = []
         } catch {
-            editingError = error as? RouteEditingError
+            editingError = error
         }
     }
 

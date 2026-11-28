@@ -15,6 +15,8 @@ struct FrozenHeaderCanvas {
     var onHover: ((CanvasLocation?) -> Void)?
     /// `.ignored` なら、メニューのショートカットなどへ渡す。
     var onKeyPress: ((CanvasKeyPress) -> KeyPress.Result)?
+    /// macOS だけで使う。
+    var onFocusChange: ((_ isFocused: Bool) -> Void)?
     /// 返した項目が空ならメニューを出さない。macOS だけで使う。
     var makeContextMenuItems: ((CanvasLocation) -> [CanvasMenuItem])?
     var cursor = CanvasCursor.arrow
@@ -50,6 +52,7 @@ struct FrozenHeaderCanvas {
             view.autoscrollsWhileDragging = autoscrollsWhileDragging
             view.onHover = onHover
             view.onKeyPress = onKeyPress
+            view.onFocusChange = onFocusChange
             view.makeContextMenuItems = makeContextMenuItems
             view.pasteboardActions = pasteboardActions
             view.update(

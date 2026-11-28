@@ -177,6 +177,54 @@
         }
       }
     },
+    "CannotEdit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot Edit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集できません"
+          }
+        }
+      }
+    },
+    "CannotJoinTrainReason" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To join trains, choose the terminal station of this train. A train of the same type that starts at that station must be to the right, departing within 12 hours."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車をつなぐには、この列車の終着駅を選んでください。その駅を始発とする同じ種別の列車が右側にあり、12 時間以内に発車する必要があります。"
+          }
+        }
+      }
+    },
+    "CannotSplitTrainReason" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To split a train, choose a station with a time, other than its origin and terminal."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車を分けるには、始発駅と終着駅以外で、時刻が入っている駅を選んでください。"
+          }
+        }
+      }
+    },
     "ChangeBoldLine" : {
       "localizations" : {
         "en" : {
@@ -721,6 +769,22 @@
         }
       }
     },
+    "Down" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下り"
+          }
+        }
+      }
+    },
     "DownTimetable" : {
       "localizations" : {
         "en" : {
@@ -845,6 +909,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "起点時刻の編集"
+          }
+        }
+      }
+    },
+    "EditingTargetNotFound" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The item to edit was not found."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集する対象が見つかりません。"
           }
         }
       }
@@ -1085,6 +1165,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前に列車を挿入"
+          }
+        }
+      }
+    },
+    "InvalidTimeInput %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not a valid time."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を時刻として読み取れません。"
           }
         }
       }
@@ -2370,6 +2466,22 @@
         }
       }
     },
+    "TrainPropertiesHelp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide the train properties (⌘I)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車のプロパティを表示・非表示にします (⌘I)"
+          }
+        }
+      }
+    },
     "TrainType" : {
       "localizations" : {
         "en" : {
@@ -2414,6 +2526,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "存在しない種別を参照している列車があります。"
+          }
+        }
+      }
+    },
+    "Up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上り"
           }
         }
       }

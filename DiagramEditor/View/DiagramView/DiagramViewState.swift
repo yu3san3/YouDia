@@ -10,6 +10,8 @@ import SwiftUI
 
 @Observable
 final class DiagramViewState {
+    private static let zoomFactor: CGFloat = 2
+
     var scale = DiagramScale(
         horizontal: 10,
         vertical: 10
@@ -17,6 +19,7 @@ final class DiagramViewState {
     var showsUpTrains = true
     var showsDownTrains = true
     var showsTrainLabels = true
+    var isKeyboardFocused = false
 
     var shownDirections: Set<TrainDirection> {
         let directions: [TrainDirection?] = [
@@ -28,6 +31,22 @@ final class DiagramViewState {
 
     var trainLabelVisibility: TrainLabelVisibility {
         showsTrainLabels ? .allTrains : .emphasizedTrainsOnly
+    }
+
+    func zoomInHorizontally() {
+        scale = scale.scaled(horizontally: Self.zoomFactor)
+    }
+
+    func zoomOutHorizontally() {
+        scale = scale.scaled(horizontally: 1 / Self.zoomFactor)
+    }
+
+    func zoomInVertically() {
+        scale = scale.scaled(vertically: Self.zoomFactor)
+    }
+
+    func zoomOutVertically() {
+        scale = scale.scaled(vertically: 1 / Self.zoomFactor)
     }
 }
 

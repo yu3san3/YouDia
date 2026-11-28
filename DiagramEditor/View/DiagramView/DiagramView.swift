@@ -110,6 +110,9 @@ struct DiagramView: View {
                         }
                     },
                     onKeyPress: handle,
+                    onFocusChange: { isFocused in
+                        diagramViewState.isKeyboardFocused = isFocused
+                    },
                     cursor: cursor,
                     revealRequest: revealRequest
                 )
@@ -125,6 +128,9 @@ struct DiagramView: View {
             if needsReveal {
                 revealFocusedCell()
             }
+        }
+        .onDisappear {
+            diagramViewState.isKeyboardFocused = false
         }
         .onChange(of: selection.focusedCell) {
             let isFocusedOnCanvas = selection.focusedCell == cellFocusedOnCanvas
