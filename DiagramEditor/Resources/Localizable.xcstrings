@@ -769,6 +769,22 @@
         }
       }
     },
+    "Down" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下り"
+          }
+        }
+      }
+    },
     "DownTimetable" : {
       "localizations" : {
         "en" : {
@@ -2450,6 +2466,22 @@
         }
       }
     },
+    "TrainPropertiesHelp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide the train properties (⌘I)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車のプロパティを表示・非表示にします (⌘I)"
+          }
+        }
+      }
+    },
     "TrainType" : {
       "localizations" : {
         "en" : {
@@ -2494,6 +2526,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "存在しない種別を参照している列車があります。"
+          }
+        }
+      }
+    },
+    "Up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上り"
           }
         }
       }

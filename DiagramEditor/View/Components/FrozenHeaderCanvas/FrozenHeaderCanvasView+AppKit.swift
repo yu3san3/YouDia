@@ -15,6 +15,7 @@
         var onPointerEvent: ((CanvasPointerEvent) -> Void)?
         var onHover: ((CanvasLocation?) -> Void)?
         var onKeyPress: ((CanvasKeyPress) -> KeyPress.Result)?
+        var onFocusChange: ((_ isFocused: Bool) -> Void)?
         var makeContextMenuItems: ((CanvasLocation) -> [CanvasMenuItem])?
         var pasteboardActions: CanvasPasteboardActions?
 
@@ -200,6 +201,22 @@
         override func mouseExited(with event: NSEvent) {
             onHover?(nil)
             NSCursor.arrow.set()
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            let didBecome = super.becomeFirstResponder()
+            if didBecome {
+                onFocusChange?(true)
+            }
+            return didBecome
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let didResign = super.resignFirstResponder()
+            if didResign {
+                onFocusChange?(false)
+            }
+            return didResign
         }
 
         override func keyDown(with event: NSEvent) {
