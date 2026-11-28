@@ -5,15 +5,21 @@
     final class FrozenHeaderCanvasView: UIView, UIScrollViewDelegate {
         private let scrollView = UIScrollView()
         private let canvasView: CanvasView
+        private let scrollPosition: CanvasScrollPosition
         private var magnificationAnchor: CGPoint?
         private var revealRequest: CanvasRevealRequest?
+        private var hasRestoredScrollPosition = false
 
         var onMagnify: ((CGFloat) -> Void)?
         var onPointerEvent: ((CanvasPointerEvent) -> Void)?
         var onHover: ((CanvasLocation?) -> Void)?
 
-        override init(frame: CGRect) {
+        init(
+            frame: CGRect,
+            scrollPosition: CanvasScrollPosition
+        ) {
             canvasView = .init(scrollView: scrollView)
+            self.scrollPosition = scrollPosition
 
             super.init(frame: frame)
 
@@ -113,6 +119,19 @@
             scrollView.showsHorizontalScrollIndicator = !layout.loopsHorizontally
             scrollView.contentSize = layout.scrollContentSize
 
+            if !hasRestoredScrollPosition {
+                guard !bounds.isEmpty else { return }
+
+                hasRestoredScrollPosition = true
+                let restoredOffset = layout.offset(
+                    restoring: scrollPosition.offset ?? previousOffset
+                )
+                if restoredOffset != previousOffset {
+                    scrollView.contentOffset = restoredOffset
+                }
+                return
+            }
+
             let offset = layout.offset(
                 adjusting: previousOffset,
                 previousBodySize: previousBodySize,
@@ -135,6 +154,9 @@
                 if normalizedOffset != offset {
                     scrollView.contentOffset = normalizedOffset
                 }
+            }
+            if hasRestoredScrollPosition {
+                scrollPosition.offset = scrollView.contentOffset
             }
 
             canvasView.setNeedsDisplay()

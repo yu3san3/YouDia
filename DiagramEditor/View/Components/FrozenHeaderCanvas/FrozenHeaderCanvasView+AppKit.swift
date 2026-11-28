@@ -17,12 +17,14 @@
         private let documentView = PointerEventView()
         private let canvasView: CanvasView
         private let editingTextField = EditingTextField()
+        private let scrollPosition: CanvasScrollPosition
         private var magnificationAnchor: CGPoint?
         private var previousMagnification: CGFloat = 0
         private var pointerDown: PointerDown?
         private var cursor = CanvasCursor.arrow
         private var editingField: CanvasEditingField?
         private var revealRequest: CanvasRevealRequest?
+        private var hasRestoredScrollPosition = false
 
         override var isFlipped: Bool { true }
 
@@ -41,8 +43,12 @@
             scrollView.contentView.bounds.origin
         }
 
-        override init(frame frameRect: NSRect) {
+        init(
+            frame frameRect: NSRect,
+            scrollPosition: CanvasScrollPosition
+        ) {
             canvasView = .init(scrollView: scrollView)
+            self.scrollPosition = scrollPosition
 
             super.init(frame: frameRect)
 
@@ -144,6 +150,17 @@
             scrollView.hasHorizontalScroller = !layout.loopsHorizontally
             documentView.setFrameSize(layout.scrollContentSize)
 
+            if !hasRestoredScrollPosition {
+                guard !bounds.isEmpty else { return }
+
+                hasRestoredScrollPosition = true
+                let restoredOffset = layout.offset(restoring: scrollPosition.offset ?? scrollOffset)
+                if restoredOffset != scrollOffset {
+                    scroll(to: restoredOffset)
+                }
+                return
+            }
+
             let offset = layout.offset(
                 adjusting: scrollOffset,
                 previousBodySize: previousBodySize,
@@ -165,6 +182,9 @@
                 if normalizedOffset != scrollOffset {
                     scroll(to: normalizedOffset)
                 }
+            }
+            if hasRestoredScrollPosition {
+                scrollPosition.offset = scrollOffset
             }
 
             canvasView.needsDisplay = true

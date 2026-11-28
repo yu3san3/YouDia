@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FrozenHeaderCanvas {
     let content: any FrozenHeaderCanvasContent
+    let scrollPosition: CanvasScrollPosition
     /// ピンチ操作で呼ぶ。引数は直前の呼び出しからの倍率。拡大・縮小しても、ピンチした位置の内容は動かない。
     var onMagnify: ((CGFloat) -> Void)?
     var onPointerEvent: ((CanvasPointerEvent) -> Void)?
@@ -25,7 +26,10 @@ struct FrozenHeaderCanvas {
 #if os(macOS)
     extension FrozenHeaderCanvas: NSViewRepresentable {
         func makeNSView(context: Context) -> FrozenHeaderCanvasView {
-            .init(frame: .zero)
+            .init(
+                frame: .zero,
+                scrollPosition: scrollPosition
+            )
         }
 
         func updateNSView(
@@ -49,7 +53,10 @@ struct FrozenHeaderCanvas {
 #elseif os(iOS)
     extension FrozenHeaderCanvas: UIViewRepresentable {
         func makeUIView(context: Context) -> FrozenHeaderCanvasView {
-            .init(frame: .zero)
+            .init(
+                frame: .zero,
+                scrollPosition: scrollPosition
+            )
         }
 
         func updateUIView(
@@ -69,7 +76,10 @@ struct FrozenHeaderCanvas {
 #endif
 
 #Preview {
-    FrozenHeaderCanvas(content: PreviewCheckerboardContent())
+    FrozenHeaderCanvas(
+        content: PreviewCheckerboardContent(),
+        scrollPosition: .init()
+    )
 }
 
 private struct PreviewCheckerboardContent: FrozenHeaderCanvasContent {

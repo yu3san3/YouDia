@@ -68,6 +68,11 @@ struct CanvasRevealRequest: Equatable {
     let bodyRect: CGRect
 }
 
+/// スクロールのたびに書き込むため、SwiftUI の再描画を起こさないよう `@Observable` にしない。
+final class CanvasScrollPosition {
+    var offset: CGPoint?
+}
+
 /// キャンバスが前面で選ばれているときに呼ぶ。
 struct CanvasPasteboardActions {
     let canCopy: Bool

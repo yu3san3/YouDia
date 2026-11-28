@@ -13,6 +13,7 @@ struct DiagramView: View {
     let timetableID: Timetable.ID
     let diagramViewState: DiagramViewState
     let selection: EditorSelection
+    let scrollPosition: CanvasScrollPosition
     var onOpenTrain: (() -> Void)?
 
     @Environment(\.document) private var document
@@ -66,6 +67,7 @@ struct DiagramView: View {
 
                 FrozenHeaderCanvas(
                     content: content,
+                    scrollPosition: scrollPosition,
                     onMagnify: { factor in
                         diagramViewState.scale = diagramViewState.scale.scaled(
                             horizontally: factor,
@@ -185,6 +187,7 @@ private struct DiagramDrag: Equatable {
         route: .sample,
         timetableID: Route.sample.timetables[0].id,
         diagramViewState: .init(),
-        selection: .init()
+        selection: .init(),
+        scrollPosition: .init()
     )
 }

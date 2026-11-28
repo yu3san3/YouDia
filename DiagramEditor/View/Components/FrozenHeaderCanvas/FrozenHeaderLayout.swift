@@ -95,6 +95,10 @@ struct FrozenHeaderLayout {
         )
     }
 
+    func offset(restoring savedOffset: CGPoint) -> CGPoint {
+        normalizedOffset(clampedOffset(savedOffset))
+    }
+
     /// `location` は表示領域の座標。見出しの上なら見出しの領域の座標を返し、表示領域の外なら `nil` を返す。
     func canvasLocation(
         at location: CGPoint,

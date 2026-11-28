@@ -14,6 +14,7 @@ struct TimeTableView: View {
     let direction: TrainDirection
     let selection: EditorSelection
     let actions: TimetableEditingActions?
+    let scrollPosition: CanvasScrollPosition
     var onOpenTrainProperties: (() -> Void)?
 
     @Environment(\.isDocumentEditable) private var isDocumentEditable
@@ -56,6 +57,7 @@ struct TimeTableView: View {
 
                 FrozenHeaderCanvas(
                     content: content,
+                    scrollPosition: scrollPosition,
                     onPointerEvent: { event in
                         handle(
                             event,
@@ -303,6 +305,7 @@ private struct EditingCell: Hashable {
         timetableID: Route.sample.timetables[0].id,
         direction: .down,
         selection: .init(),
-        actions: nil
+        actions: nil,
+        scrollPosition: .init()
     )
 }
