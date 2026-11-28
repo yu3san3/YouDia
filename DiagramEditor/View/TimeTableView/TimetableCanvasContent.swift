@@ -8,7 +8,8 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let rowHeight: CGFloat = 20
         static let stationColumnWidth: CGFloat = 96
         static let trainNameHeight: CGFloat = 110
-        static let remarkHeight: CGFloat = 110
+        static let remarkHeight: CGFloat = 200
+        static let remarkMaxColumnCount = 2
         static let fontSize: CGFloat = 11
         static let textPadding: CGFloat = 3
         static let borderWidth: CGFloat = 0.5
@@ -17,11 +18,15 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let selectedColumnColor = Color.accentColor.opacity(0.12)
         static let focusedCellColor = Color.accentColor.opacity(0.3)
         static let headerBackgroundColor = Color.secondary.opacity(0.06)
+        static let dropIndicatorWidth: CGFloat = 2
+        static let dropIndicatorColor = Color.accentColor
     }
 
     let grid: TimetableGrid
     let selectedTrainIDs: Set<Train.ID>
     let focusedCell: TimetableCell?
+    /// 列車をドラッグして落とす位置。列の間の番号で、0 なら最初の列の前を表す。
+    let trainDropIndex: Int?
 
     private let textRenderer: CanvasTextRenderer
 
@@ -43,11 +48,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
     init(
         grid: TimetableGrid,
         selectedTrainIDs: Set<Train.ID> = [],
-        focusedCell: TimetableCell? = nil
+        focusedCell: TimetableCell? = nil,
+        trainDropIndex: Int? = nil
     ) {
         self.grid = grid
         self.selectedTrainIDs = selectedTrainIDs
         self.focusedCell = focusedCell
+        self.trainDropIndex = trainDropIndex
         self.textRenderer = .init(fontSize: Const.fontSize)
     }
 
@@ -69,6 +76,11 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
                 context: context,
                 environment: environment
             )
+            drawDropIndicator(
+                height: columnHeaderHeight,
+                context: context,
+                environment: environment
+            )
         case .rowHeader:
             drawStations(
                 in: visibleRect,
@@ -78,6 +90,11 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         case .body:
             drawTimes(
                 in: visibleRect,
+                context: context,
+                environment: environment
+            )
+            drawDropIndicator(
+                height: bodySize.height,
                 context: context,
                 environment: environment
             )
@@ -92,7 +109,24 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         return grid.trainColumns[columnIndex].trainID
     }
 
-    /// `point` は本体の座標。
+    /// `x` は本体と列見出しの x 座標。列の境界のうち `x` に最も近いものの番号を返す。表の外なら端の番号を返す。
+    func trainDropIndex(atX x: CGFloat) -> Int {
+        let nearestBoundary = Int((x / Const.cellWidth).rounded())
+        return min(
+            max(
+                nearestBoundary,
+                0
+            ),
+            grid.trainColumns.count
+        )
+    }
+
+    func trainID(inRemarkAt point: CGPoint) -> Train.ID? {
+        guard (remarkY..<bodySize.height).contains(point.y) else { return nil }
+
+        return trainID(atX: point.x)
+    }
+
     func cell(at point: CGPoint) -> TimetableCell? {
         let rowIndex = Int((point.y / Const.rowHeight).rounded(.down))
         guard
@@ -108,7 +142,6 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
-    /// 本体の座標でのセルの矩形
     func rect(of cell: TimetableCell) -> CGRect? {
         let columnIndex = grid.trainColumns.firstIndex { $0.trainID == cell.trainID }
         let rowIndex = grid.timeRows.firstIndex(
@@ -125,7 +158,6 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
-    /// 本体の座標での、列車の列全体の矩形
     func columnRect(of trainID: Train.ID) -> CGRect? {
         let columnIndex = grid.trainColumns.firstIndex { $0.trainID == trainID }
         guard let columnIndex else { return nil }
@@ -424,6 +456,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             textRenderer.drawVertically(
                 trainColumn.remark,
                 in: remarkRect.insetBy(dx: 0, dy: Const.textPadding),
+                maxColumnCount: Const.remarkMaxColumnCount,
                 color: textColor,
                 context: context
             )
@@ -435,6 +468,31 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             environment: environment,
             context: context
         )
+    }
+
+    private func drawDropIndicator(
+        height: CGFloat,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        guard let trainDropIndex else { return }
+
+        let centerX = CGFloat(trainDropIndex) * Const.cellWidth
+        let indicatorMinX = min(
+            max(
+                centerX - Const.dropIndicatorWidth / 2,
+                0
+            ),
+            bodySize.width - Const.dropIndicatorWidth
+        )
+        let indicatorRect = CGRect(
+            x: indicatorMinX,
+            y: 0,
+            width: Const.dropIndicatorWidth,
+            height: height
+        )
+        context.setFillColor(Const.dropIndicatorColor.resolve(in: environment).cgColor)
+        context.fill(indicatorRect)
     }
 
     private func strokeBorders(

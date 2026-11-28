@@ -5,15 +5,24 @@
     final class FrozenHeaderCanvasView: UIView, UIScrollViewDelegate {
         private let scrollView = UIScrollView()
         private let canvasView: CanvasView
+        private let scrollPosition: CanvasScrollPosition
+        private let initialOffset: CGPoint?
         private var magnificationAnchor: CGPoint?
         private var revealRequest: CanvasRevealRequest?
+        private var hasRestoredScrollPosition = false
 
         var onMagnify: ((CGFloat) -> Void)?
         var onPointerEvent: ((CanvasPointerEvent) -> Void)?
         var onHover: ((CanvasLocation?) -> Void)?
 
-        override init(frame: CGRect) {
+        init(
+            frame: CGRect,
+            scrollPosition: CanvasScrollPosition,
+            initialOffset: CGPoint?
+        ) {
             canvasView = .init(scrollView: scrollView)
+            self.scrollPosition = scrollPosition
+            self.initialOffset = initialOffset
 
             super.init(frame: frame)
 
@@ -93,6 +102,7 @@
             )
             scrollView.contentOffset = layout.offset(
                 revealing: newRevealRequest.bodyRect,
+                placement: newRevealRequest.placement,
                 from: scrollView.contentOffset
             )
         }
@@ -112,6 +122,19 @@
             )
             scrollView.showsHorizontalScrollIndicator = !layout.loopsHorizontally
             scrollView.contentSize = layout.scrollContentSize
+
+            if !hasRestoredScrollPosition {
+                guard !bounds.isEmpty else { return }
+
+                hasRestoredScrollPosition = true
+                let restoredOffset = layout.offset(
+                    restoring: scrollPosition.offset ?? initialOffset ?? previousOffset
+                )
+                if restoredOffset != previousOffset {
+                    scrollView.contentOffset = restoredOffset
+                }
+                return
+            }
 
             let offset = layout.offset(
                 adjusting: previousOffset,
@@ -135,6 +158,9 @@
                 if normalizedOffset != offset {
                     scrollView.contentOffset = normalizedOffset
                 }
+            }
+            if hasRestoredScrollPosition {
+                scrollPosition.offset = scrollView.contentOffset
             }
 
             canvasView.setNeedsDisplay()

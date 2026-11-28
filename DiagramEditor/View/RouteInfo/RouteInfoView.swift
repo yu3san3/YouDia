@@ -11,6 +11,20 @@ struct RouteInfoView: View {
     @State private var commentDraft = ""
     @FocusState private var isCommentFocused: Bool
 
+    private var defaultStationSpacingMinutes: Binding<Int> {
+        .init(
+            get: { route.defaultStationSpacing.minutes },
+            set: { minutes in
+                document.edit(
+                    "EditDefaultStationSpacing",
+                    undoManager: undoManager
+                ) { route in
+                    route.defaultStationSpacing = .init(minutes: minutes)
+                }
+            }
+        )
+    }
+
     var body: some View {
         Form {
             Section {
@@ -25,6 +39,22 @@ struct RouteInfoView: View {
                     try? document.edit("EditDiagramStartTime", undoManager: undoManager) { route in
                         route.diagramStartTime = try TrainTime(timetableText: text)
                     }
+                }
+
+                VStack(alignment: .leading) {
+                    Stepper(
+                        value: defaultStationSpacingMinutes,
+                        in: DefaultStationSpacing.minutesRange
+                    ) {
+                        LabeledContent("DefaultStationSpacing") {
+                            Text("Minutes \(route.defaultStationSpacing.minutes)")
+                                .monospacedDigit()
+                        }
+                    }
+
+                    Text("DefaultStationSpacingDescription")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 

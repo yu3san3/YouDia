@@ -5,6 +5,8 @@ struct TimetableWorkspaceView: View {
     private enum Const {
         static let minPaneWidth: CGFloat = 200
         static let minPaneHeight: CGFloat = 120
+        @MainActor static let splitCoordinateSpace =
+            NamedCoordinateSpace.named("TimetableWorkspaceSplit")
     }
 
     let route: Route
@@ -16,62 +18,97 @@ struct TimetableWorkspaceView: View {
     let actions: TimetableEditingActions?
     var onOpenTrain: (() -> Void)?
     var onOpenTrainProperties: (() -> Void)?
+    var onEditTrainRemark: (() -> Void)?
+
+    @State private var timetableFraction: CGFloat = 0.5
+    @State private var timetableScrollPosition = CanvasScrollPosition()
+    @State private var diagramScrollPosition = CanvasScrollPosition()
+
+    private var splitAxis: Axis {
+        layout == .splitHorizontally ? .horizontal : .vertical
+    }
+
+    private var stackLayout: AnyLayout {
+        splitAxis == .horizontal
+            ? AnyLayout(HStackLayout(spacing: 0))
+            : AnyLayout(VStackLayout(spacing: 0))
+    }
+
+    private var showsTimetable: Bool { layout != .diagram }
+
+    private var showsDiagram: Bool { layout != .timetable }
+
+    private var isSplit: Bool { showsTimetable && showsDiagram }
+
+    private var splitsHorizontally: Bool { isSplit && splitAxis == .horizontal }
+
+    private var splitsVertically: Bool { isSplit && splitAxis == .vertical }
+
+    private var minWidth: CGFloat {
+        splitsHorizontally
+            ? Const.minPaneWidth * 2 + PaneDivider.thickness
+            : Const.minPaneWidth
+    }
+
+    private var minHeight: CGFloat {
+        splitsVertically
+            ? Const.minPaneHeight * 2 + PaneDivider.thickness
+            : Const.minPaneHeight
+    }
 
     var body: some View {
-        let timetable = TimetablePane(
-            route: route,
-            timetableID: timetableID,
-            direction: direction,
-            selection: selection,
-            actions: actions,
-            onOpenTrainProperties: onOpenTrainProperties
-        )
-        let diagram = DiagramPane(
-            route: route,
-            timetableID: timetableID,
-            diagramViewState: diagramViewState,
-            selection: selection,
-            onOpenTrain: onOpenTrain
-        )
+        GeometryReader { proxy in
+            let split = PaneSplit(
+                totalLength: splitAxis == .horizontal ? proxy.size.width : proxy.size.height,
+                dividerThickness: PaneDivider.thickness,
+                minPaneLength: splitAxis == .horizontal ? Const.minPaneWidth : Const.minPaneHeight
+            )
+            let timetableLength = split.firstPaneLength(fraction: timetableFraction)
 
-        switch layout {
-        case .timetable:
-            timetable
-        case .diagram:
-            diagram
-        case .splitVertically:
-            #if os(macOS)
-                VSplitView {
-                    timetable
-
-                    diagram
+            stackLayout {
+                if showsTimetable {
+                    TimetablePane(
+                        route: route,
+                        timetableID: timetableID,
+                        direction: direction,
+                        selection: selection,
+                        actions: actions,
+                        scrollPosition: timetableScrollPosition,
+                        onOpenTrainProperties: onOpenTrainProperties,
+                        onEditTrainRemark: onEditTrainRemark
+                    )
+                    .frame(
+                        width: splitsHorizontally ? timetableLength : nil,
+                        height: splitsVertically ? timetableLength : nil
+                    )
                 }
-            #else
-                VStack(spacing: 0) {
-                    timetable
 
-                    Divider()
-
-                    diagram
+                if isSplit {
+                    PaneDivider(
+                        axis: splitAxis,
+                        coordinateSpace: Const.splitCoordinateSpace,
+                        onDrag: { dividerStart in
+                            timetableFraction = split.fraction(firstPaneLength: dividerStart)
+                        }
+                    )
                 }
-            #endif
-        case .splitHorizontally:
-            #if os(macOS)
-                HSplitView {
-                    timetable
 
-                    diagram
+                if showsDiagram {
+                    DiagramPane(
+                        route: route,
+                        timetableID: timetableID,
+                        timetableDirection: direction,
+                        diagramViewState: diagramViewState,
+                        selection: selection,
+                        actions: actions,
+                        scrollPosition: diagramScrollPosition,
+                        onOpenTrain: onOpenTrain
+                    )
                 }
-            #else
-                HStack(spacing: 0) {
-                    timetable
-
-                    Divider()
-
-                    diagram
-                }
-            #endif
+            }
+            .coordinateSpace(Const.splitCoordinateSpace)
         }
+        .frame(minWidth: minWidth, minHeight: minHeight)
     }
 
     private struct TimetablePane: View {
@@ -80,7 +117,9 @@ struct TimetableWorkspaceView: View {
         let direction: TrainDirection
         let selection: EditorSelection
         let actions: TimetableEditingActions?
+        let scrollPosition: CanvasScrollPosition
         var onOpenTrainProperties: (() -> Void)?
+        var onEditTrainRemark: (() -> Void)?
 
         var body: some View {
             TimeTableView(
@@ -89,7 +128,9 @@ struct TimetableWorkspaceView: View {
                 direction: direction,
                 selection: selection,
                 actions: actions,
-                onOpenTrainProperties: onOpenTrainProperties
+                scrollPosition: scrollPosition,
+                onOpenTrainProperties: onOpenTrainProperties,
+                onEditTrainRemark: onEditTrainRemark
             )
             .frame(minWidth: Const.minPaneWidth, minHeight: Const.minPaneHeight)
         }
@@ -98,19 +139,68 @@ struct TimetableWorkspaceView: View {
     private struct DiagramPane: View {
         let route: Route
         let timetableID: Timetable.ID
+        let timetableDirection: TrainDirection
         let diagramViewState: DiagramViewState
         let selection: EditorSelection
+        let actions: TimetableEditingActions?
+        let scrollPosition: CanvasScrollPosition
         var onOpenTrain: (() -> Void)?
 
         var body: some View {
             DiagramView(
                 route: route,
                 timetableID: timetableID,
+                timetableDirection: timetableDirection,
                 diagramViewState: diagramViewState,
                 selection: selection,
+                scrollPosition: scrollPosition,
+                actions: actions,
                 onOpenTrain: onOpenTrain
             )
             .frame(minWidth: Const.minPaneWidth, minHeight: Const.minPaneHeight)
+        }
+    }
+
+    private struct PaneDivider: View {
+        private enum Const {
+            static let lineThickness: CGFloat = 1
+        }
+
+        static let thickness: CGFloat = 8
+
+        let axis: Axis
+        let coordinateSpace: NamedCoordinateSpace
+        let onDrag: (CGFloat) -> Void
+
+        var body: some View {
+            ZStack {
+                FrozenHeaderCanvas.backgroundColor
+
+                Rectangle()
+                    .fill(.separator)
+                    .frame(
+                        width: axis == .horizontal ? Const.lineThickness : nil,
+                        height: axis == .vertical ? Const.lineThickness : nil
+                    )
+            }
+            .frame(
+                width: axis == .horizontal ? Self.thickness : nil,
+                height: axis == .vertical ? Self.thickness : nil
+            )
+            .contentShape(Rectangle())
+            #if os(macOS)
+                .pointerStyle(axis == .horizontal ? .columnResize : .rowResize)
+            #endif
+            .gesture(
+                DragGesture(
+                    minimumDistance: 0,
+                    coordinateSpace: coordinateSpace
+                )
+                .onChanged { value in
+                    let pointerPosition = axis == .horizontal ? value.location.x : value.location.y
+                    onDrag(pointerPosition - Self.thickness / 2)
+                }
+            )
         }
     }
 }

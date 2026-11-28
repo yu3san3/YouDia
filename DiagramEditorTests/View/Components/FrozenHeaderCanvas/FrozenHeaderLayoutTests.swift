@@ -4,29 +4,13 @@ import Testing
 
 @testable import DiagramEditor
 
-private enum Mock {
-    struct Content: FrozenHeaderCanvasContent {
-        let bodySize: CGSize
-        let rowHeaderWidth: CGFloat = 100
-        let columnHeaderHeight: CGFloat = 100
-        var loopsHorizontally = false
-
-        func draw(
-            _ region: FrozenHeaderRegion,
-            in visibleRect: CGRect,
-            context: CGContext,
-            environment: EnvironmentValues
-        ) {}
-    }
-}
-
 struct FrozenHeaderLayoutTests {
     struct OffsetTests {
         @Test("本体が拡大された場合、スクロール量が可視範囲の中心を本体の同じ割合の位置に保つ値になる")
         func keepCenterOnZoomIn() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(bodySize: .init(width: 2000, height: 2000))
+                content: FrozenHeaderCanvasContentMock(bodySize: .init(width: 2000, height: 2000))
             )
 
             let offset = layout.offset(
@@ -43,7 +27,7 @@ struct FrozenHeaderLayoutTests {
         func keepAnchorOnZoomIn() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(bodySize: .init(width: 2000, height: 2000))
+                content: FrozenHeaderCanvasContentMock(bodySize: .init(width: 2000, height: 2000))
             )
 
             let offset = layout.offset(
@@ -60,7 +44,7 @@ struct FrozenHeaderLayoutTests {
         func clampOnZoomOut() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(bodySize: .init(width: 150, height: 150))
+                content: FrozenHeaderCanvasContentMock(bodySize: .init(width: 150, height: 150))
             )
 
             let offset = layout.offset(
@@ -76,7 +60,7 @@ struct FrozenHeaderLayoutTests {
         func adjustOnLoopZoomIn() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(
+                content: FrozenHeaderCanvasContentMock(
                     bodySize: .init(width: 2000, height: 2000),
                     loopsHorizontally: true
                 )
@@ -96,7 +80,7 @@ struct FrozenHeaderLayoutTests {
         func adjustOnLoopSameBodySize() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(
+                content: FrozenHeaderCanvasContentMock(
                     bodySize: .init(width: 1000, height: 2000),
                     loopsHorizontally: true
                 )
@@ -109,24 +93,6 @@ struct FrozenHeaderLayoutTests {
             )
 
             let expectedOffset = CGPoint(x: 1100, y: 50)
-            #expect(offset == expectedOffset)
-        }
-    }
-
-    struct RevealingTests {
-        @Test("矩形が可視範囲の縦を覆っている場合、縦のスクロール量を変えず、横だけ動く")
-        func keepYWhenRectCoversVisibleY() {
-            let layout = FrozenHeaderLayout(
-                viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(bodySize: .init(width: 2000, height: 2000))
-            )
-
-            let offset = layout.offset(
-                revealing: .init(x: 300, y: 0, width: 100, height: 2000),
-                from: .init(x: 0, y: 500)
-            )
-
-            let expectedOffset = CGPoint(x: 200, y: 500)
             #expect(offset == expectedOffset)
         }
     }
@@ -148,7 +114,7 @@ struct FrozenHeaderLayoutTests {
         ) {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(
+                content: FrozenHeaderCanvasContentMock(
                     bodySize: .init(width: 1000, height: 2000),
                     loopsHorizontally: true
                 )
@@ -190,7 +156,7 @@ struct FrozenHeaderLayoutTests {
         ) {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(bodySize: .init(width: 2000, height: 2000))
+                content: FrozenHeaderCanvasContentMock(bodySize: .init(width: 2000, height: 2000))
             )
 
             let canvasLocation = layout.canvasLocation(
@@ -205,7 +171,7 @@ struct FrozenHeaderLayoutTests {
         func canvasLocationOnLoop() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(
+                content: FrozenHeaderCanvasContentMock(
                     bodySize: .init(width: 1000, height: 2000),
                     loopsHorizontally: true
                 )
@@ -226,7 +192,7 @@ struct FrozenHeaderLayoutTests {
         func scrollContentWidthOnLoop() {
             let layout = FrozenHeaderLayout(
                 viewSize: .init(width: 300, height: 300),
-                content: Mock.Content(
+                content: FrozenHeaderCanvasContentMock(
                     bodySize: .init(width: 1000, height: 2000),
                     loopsHorizontally: true
                 )

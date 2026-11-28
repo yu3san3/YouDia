@@ -143,6 +143,40 @@ struct RouteEditingTests {
 
             #expect(fixture.route.stations.map(\.name) == ["駅0", "駅1", "駅2", "駅3"])
         }
+
+        @Test(
+            "下り列車を選んで位置を指定して動かした場合、選んだ列車が元の順のまま、移す前の並びで指定した位置へ移り、上り列車は動かない",
+            arguments: [
+                ([3], 0, ["3", "0", "1", "2"]),
+                ([0], 4, ["1", "2", "3", "0"]),
+                ([0, 2], 4, ["1", "3", "0", "2"]),
+                ([0, 3], 2, ["1", "0", "3", "2"]),
+            ]
+        )
+        func moveTrains(
+            selectedIndices: [Int],
+            destination: Int,
+            expectedNumbers: [String]
+        ) throws {
+            let downTrains: [TrainSpec] = (0..<4).map { .init(number: "\($0)", times: []) }
+            let upTrains: [TrainSpec] = ["上0", "上1"].map {
+                .init(direction: .up, number: $0, times: [])
+            }
+            var fixture = RouteFixture.make(trains: downTrains + upTrains)
+            let selectedIDs = Set(selectedIndices.map { fixture.trainIDs[$0] })
+
+            try fixture.route.moveTrains(
+                selectedIDs,
+                direction: .down,
+                toOffset: destination,
+                in: fixture.timetableID
+            )
+
+            let downNumbers = fixture.route.timetables[0].downTrains.map(\.number)
+            let upNumbers = fixture.route.timetables[0].upTrains.map(\.number)
+            #expect(downNumbers == expectedNumbers)
+            #expect(upNumbers == ["上0", "上1"])
+        }
     }
 
     struct ReverseStationsTests {

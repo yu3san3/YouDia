@@ -31,6 +31,7 @@ struct OuDiaRouteReader {
             trainTypes: trainTypes,
             timetables: timetables,
             diagramStartTime: .init(ouDiaRoute.diagramStartTime),
+            defaultStationSpacing: .init(ouDiaValue: ouDiaRoute.defaultDiagramStationSpacing),
             comment: ouDiaRoute.comment
         )
     }

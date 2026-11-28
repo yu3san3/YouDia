@@ -19,6 +19,45 @@ struct OuDiaFileTests {
         #expect(result == data)
     }
 
+    @Test(
+        "既定の駅間幅を変えずに書き出した場合、60 の倍数でない値や範囲外の値もファイルの値のまま残る",
+        arguments: [
+            "90",
+            "3600",
+        ]
+    )
+    func keepUneditedDefaultStationSpacing(ouDiaValue: String) throws {
+        let text = try Self.text(of: Self.fixtureData(named: "version101")).replacingOccurrences(
+            of: "DiagramDgrYZahyouKyoriDefault=60\r\n",
+            with: "DiagramDgrYZahyouKyoriDefault=\(ouDiaValue)\r\n"
+        )
+        let data = try #require(text.data(using: .shiftJIS))
+        let (route, file) = try OuDiaFile.read(data)
+
+        let result = try file.data(writing: route)
+
+        #expect(result == data)
+    }
+
+    @Test("ファイルの既定の駅間幅が 300 の場合、読み込んだ値が 5 分になり、7 分に変えて書き出す値が 420 になる")
+    func writeEditedDefaultStationSpacing() throws {
+        let sourceText = try Self.text(of: Self.fixtureData(named: "version101"))
+            .replacingOccurrences(
+                of: "DiagramDgrYZahyouKyoriDefault=60\r\n",
+                with: "DiagramDgrYZahyouKyoriDefault=300\r\n"
+            )
+        let sourceData = try #require(sourceText.data(using: .shiftJIS))
+        var (route, file) = try OuDiaFile.read(sourceData)
+        let loadedSpacing = route.defaultStationSpacing
+        route.defaultStationSpacing = .init(minutes: 7)
+
+        let text = try Self.text(of: file.data(writing: route))
+
+        let expectedLoadedSpacing = DefaultStationSpacing(minutes: 5)
+        #expect(loadedSpacing == expectedLoadedSpacing)
+        #expect(text.contains("DiagramDgrYZahyouKyoriDefault=420\r\n"))
+    }
+
     @Test("上り列車の駅時刻を、駅の一覧を逆にたどった駅に割り当てる")
     func upTrainStationTimes() throws {
         let (route, _) = try OuDiaFile.read(Self.fixtureData(named: "quirks"))

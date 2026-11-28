@@ -5,24 +5,35 @@
     final class FrozenHeaderCanvasView: NSView {
         private enum Const {
             static let dragThreshold: CGFloat = 3
+            static let autoscrollInterval: TimeInterval = 0.05
+            static let autoscrollEdgeWidth: CGFloat = 24
+            static let autoscrollStep: CGFloat = 12
         }
 
+        var autoscrollsWhileDragging = false
         var onMagnify: ((CGFloat) -> Void)?
         var onPointerEvent: ((CanvasPointerEvent) -> Void)?
         var onHover: ((CanvasLocation?) -> Void)?
         var onKeyPress: ((CanvasKeyPress) -> KeyPress.Result)?
+        var makeContextMenuItems: ((CanvasLocation) -> [CanvasMenuItem])?
         var pasteboardActions: CanvasPasteboardActions?
 
         private let scrollView = NSScrollView()
         private let documentView = PointerEventView()
         private let canvasView: CanvasView
         private let editingTextField = EditingTextField()
+        private let scrollPosition: CanvasScrollPosition
+        private let initialOffset: CGPoint?
         private var magnificationAnchor: CGPoint?
         private var previousMagnification: CGFloat = 0
         private var pointerDown: PointerDown?
+        private var autoscrollTimer: Timer?
+        /// 表示領域の座標
+        private var lastDragLocation: CGPoint?
         private var cursor = CanvasCursor.arrow
         private var editingField: CanvasEditingField?
         private var revealRequest: CanvasRevealRequest?
+        private var hasRestoredScrollPosition = false
 
         override var isFlipped: Bool { true }
 
@@ -41,8 +52,14 @@
             scrollView.contentView.bounds.origin
         }
 
-        override init(frame frameRect: NSRect) {
+        init(
+            frame frameRect: NSRect,
+            scrollPosition: CanvasScrollPosition,
+            initialOffset: CGPoint?
+        ) {
             canvasView = .init(scrollView: scrollView)
+            self.scrollPosition = scrollPosition
+            self.initialOffset = initialOffset
 
             super.init(frame: frameRect)
 
@@ -144,6 +161,18 @@
             scrollView.hasHorizontalScroller = !layout.loopsHorizontally
             documentView.setFrameSize(layout.scrollContentSize)
 
+            if !hasRestoredScrollPosition {
+                guard !bounds.isEmpty else { return }
+
+                hasRestoredScrollPosition = true
+                let offsetToRestore = scrollPosition.offset ?? initialOffset ?? scrollOffset
+                let restoredOffset = layout.offset(restoring: offsetToRestore)
+                if restoredOffset != scrollOffset {
+                    scroll(to: restoredOffset)
+                }
+                return
+            }
+
             let offset = layout.offset(
                 adjusting: scrollOffset,
                 previousBodySize: previousBodySize,
@@ -165,6 +194,9 @@
                 if normalizedOffset != scrollOffset {
                     scroll(to: normalizedOffset)
                 }
+            }
+            if hasRestoredScrollPosition {
+                scrollPosition.offset = scrollOffset
             }
 
             canvasView.needsDisplay = true
@@ -192,6 +224,18 @@
         // MARK: - Pointer
 
         private func handleMouseDown(_ event: NSEvent) {
+            let isControlClick = event.modifierFlags.contains(.control)
+            let contextMenu = isControlClick ? menu(for: event) : nil
+            if let contextMenu {
+                prepareContextMenu(for: event)
+                NSMenu.popUpContextMenu(
+                    contextMenu,
+                    with: event,
+                    for: self
+                )
+                return
+            }
+
             window?.makeFirstResponder(self)
 
             let location = convert(event.locationInWindow, from: nil)
@@ -213,12 +257,11 @@
             guard var pointerDown else { return }
 
             let location = convert(event.locationInWindow, from: nil)
-            let translation = CGSize(
-                width: location.x - pointerDown.viewLocation.x,
-                height: location.y - pointerDown.viewLocation.y
-            )
             if !pointerDown.isDragging {
-                let distance = hypot(translation.width, translation.height)
+                let distance = hypot(
+                    location.x - pointerDown.viewLocation.x,
+                    location.y - pointerDown.viewLocation.y
+                )
                 guard distance >= Const.dragThreshold else { return }
 
                 pointerDown.isDragging = true
@@ -230,20 +273,36 @@
                     )
                 )
             }
-            onPointerEvent?(.dragChanged(translation: translation))
+            let position = dragPosition(
+                at: location,
+                from: pointerDown
+            )
+            onPointerEvent?(
+                .dragChanged(
+                    translation: position.translation,
+                    bodyPoint: position.bodyPoint
+                )
+            )
+            updateAutoscroll(pointerLocation: location)
         }
 
         private func handleMouseUp(_ event: NSEvent) {
             guard let pointerDown else { return }
 
             self.pointerDown = nil
+            stopAutoscroll()
             let location = convert(event.locationInWindow, from: nil)
             if pointerDown.isDragging {
-                let translation = CGSize(
-                    width: location.x - pointerDown.viewLocation.x,
-                    height: location.y - pointerDown.viewLocation.y
+                let position = dragPosition(
+                    at: location,
+                    from: pointerDown
                 )
-                onPointerEvent?(.dragEnded(translation: translation))
+                onPointerEvent?(
+                    .dragEnded(
+                        translation: position.translation,
+                        bodyPoint: position.bodyPoint
+                    )
+                )
             } else {
                 onPointerEvent?(
                     .click(
@@ -252,6 +311,168 @@
                         clickCount: pointerDown.clickCount
                     )
                 )
+            }
+        }
+
+        private func cancelDrag() {
+            pointerDown = nil
+            stopAutoscroll()
+            onPointerEvent?(.dragCancelled)
+        }
+
+        /// `location` は表示領域の座標。
+        private func dragPosition(
+            at location: CGPoint,
+            from pointerDown: PointerDown
+        ) -> (translation: CGSize, bodyPoint: CGPoint) {
+            let translation = CGSize(
+                width: location.x - pointerDown.viewLocation.x,
+                height: location.y - pointerDown.viewLocation.y
+            )
+            guard let layout = currentLayout else { return (translation, location) }
+
+            let bodyFrame = layout.visibleBodyFrame
+            let clampedX = min(
+                max(
+                    location.x,
+                    bodyFrame.minX
+                ),
+                bodyFrame.maxX
+            )
+            let clampedY = min(
+                max(
+                    location.y,
+                    bodyFrame.minY
+                ),
+                bodyFrame.maxY
+            )
+            let clampedLocation = CGPoint(
+                x: clampedX,
+                y: clampedY
+            )
+            let bodyPoint = layout.bodyPoint(
+                at: clampedLocation,
+                offset: scrollOffset
+            )
+            return (translation, bodyPoint)
+        }
+
+        private func updateAutoscroll(pointerLocation: CGPoint) {
+            lastDragLocation = pointerLocation
+            guard autoscrollTimer == nil else { return }
+
+            let timer = Timer(
+                timeInterval: Const.autoscrollInterval,
+                repeats: true
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.scrollTowardDraggedEdge()
+                }
+            }
+            RunLoop.main.add(
+                timer,
+                forMode: .common
+            )
+            autoscrollTimer = timer
+        }
+
+        /// `NSView.autoscroll(with:)` はスクロールビュー全体の外に出るまでスクロールせず、行見出しの上では止まるため使わない。
+        private func scrollTowardDraggedEdge() {
+            guard
+                autoscrollsWhileDragging,
+                let pointerDown,
+                let lastDragLocation,
+                let layout = currentLayout
+            else { return }
+
+            let bodyFrame = layout.visibleBodyFrame
+            let step: CGFloat =
+                if lastDragLocation.x < bodyFrame.minX + Const.autoscrollEdgeWidth {
+                    -Const.autoscrollStep
+                } else if lastDragLocation.x > bodyFrame.maxX - Const.autoscrollEdgeWidth {
+                    Const.autoscrollStep
+                } else {
+                    0
+                }
+            let maxOffsetX = max(
+                documentView.frame.width - scrollView.contentView.bounds.width,
+                0
+            )
+            let offsetX = min(
+                max(
+                    scrollOffset.x + step,
+                    0
+                ),
+                maxOffsetX
+            )
+            guard offsetX != scrollOffset.x else { return }
+
+            scroll(
+                to: .init(
+                    x: offsetX,
+                    y: scrollOffset.y
+                )
+            )
+            let position = dragPosition(
+                at: lastDragLocation,
+                from: pointerDown
+            )
+            onPointerEvent?(
+                .dragChanged(
+                    translation: position.translation,
+                    bodyPoint: position.bodyPoint
+                )
+            )
+        }
+
+        private func stopAutoscroll() {
+            autoscrollTimer?.invalidate()
+            autoscrollTimer = nil
+            lastDragLocation = nil
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            prepareContextMenu(for: event)
+            super.rightMouseDown(with: event)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let location = convert(event.locationInWindow, from: nil)
+            let canvasLocation = currentLayout?.canvasLocation(
+                at: location,
+                offset: scrollOffset
+            )
+            let items = canvasLocation.flatMap { makeContextMenuItems?($0) } ?? []
+            guard !items.isEmpty else { return nil }
+
+            let menu = NSMenu()
+            for item in items {
+                switch item {
+                case let .action(title, perform):
+                    menu.addItem(
+                        ClosureMenuItem(
+                            title: title,
+                            perform: perform
+                        )
+                    )
+                case .separator:
+                    menu.addItem(.separator())
+                }
+            }
+            return menu
+        }
+
+        private func prepareContextMenu(for event: NSEvent) {
+            let location = convert(event.locationInWindow, from: nil)
+            let canvasLocation = currentLayout?.canvasLocation(
+                at: location,
+                offset: scrollOffset
+            )
+            guard let canvasLocation else { return }
+
+            onPointerEvent?(.secondaryClick(canvasLocation))
+            if makeContextMenuItems != nil {
+                window?.makeFirstResponder(self)
             }
         }
 
@@ -285,6 +506,12 @@
 
         override func keyDown(with event: NSEvent) {
             let keyPress = CanvasKeyPress(event)
+            let cancelsDrag = (pointerDown?.isDragging ?? false) && keyPress?.key == .escape
+            if cancelsDrag {
+                cancelDrag()
+                return
+            }
+
             let result = keyPress.map { onKeyPress?($0) ?? .ignored } ?? .ignored
             if result != .handled {
                 super.keyDown(with: event)
@@ -378,6 +605,7 @@
 
             let offset = layout.offset(
                 revealing: newRevealRequest.bodyRect,
+                placement: newRevealRequest.placement,
                 from: scrollOffset
             )
             if offset != scrollOffset {
@@ -417,6 +645,8 @@
             self.scrollView = scrollView
 
             super.init(frame: .zero)
+
+            clipsToBounds = true
         }
 
         @available(*, unavailable)
@@ -463,6 +693,33 @@
 
         override func mouseUp(with event: NSEvent) {
             onMouseUp?(event)
+        }
+    }
+
+    private final class ClosureMenuItem: NSMenuItem {
+        private let perform: () -> Void
+
+        init(
+            title: String,
+            perform: @escaping () -> Void
+        ) {
+            self.perform = perform
+
+            super.init(
+                title: title,
+                action: #selector(performAction),
+                keyEquivalent: ""
+            )
+            target = self
+        }
+
+        @available(*, unavailable)
+        required init(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        @objc private func performAction() {
+            perform()
         }
     }
 

@@ -4,10 +4,20 @@ import Foundation
 
 /// y 軸が下向きの `CGContext` に、1 つのフォントで文字列を描く。
 final class CanvasTextRenderer {
+    private enum Const {
+        static let verticalColumnPitchRatio: CGFloat = 1.5
+    }
+
     enum HorizontalAlignment {
         case leading
         case center
         case trailing
+    }
+
+    struct Outline {
+        let color: CGColor
+        /// 文字の輪郭から外側へ広げる幅
+        let width: CGFloat
     }
 
     private let font: CTFont
@@ -47,7 +57,8 @@ final class CanvasTextRenderer {
 
         let line = cachedLine(
             text: text,
-            maxWidth: rect.width
+            maxWidth: rect.width,
+            glyphForm: .horizontal
         )
         let width = CTLineGetTypographicBounds(line, nil, nil, nil)
         let x: CGFloat =
@@ -69,18 +80,36 @@ final class CanvasTextRenderer {
         _ text: String,
         baselineOrigin origin: CGPoint,
         color: CGColor,
+        outline: Outline? = nil,
         context: CGContext
     ) {
         guard !text.isEmpty else { return }
 
-        context.setFillColor(color)
+        let line = cachedLine(
+            text: text,
+            maxWidth: .greatestFiniteMagnitude,
+            glyphForm: .horizontal
+        )
         context.textMatrix = .init(scaleX: 1, y: -1)
+
+        if let outline {
+            context.saveGState()
+            context.setTextDrawingMode(.stroke)
+            context.setStrokeColor(outline.color)
+            context.setLineWidth(outline.width * 2)
+            context.setLineJoin(.round)
+            context.textPosition = origin
+            CTLineDraw(
+                line,
+                context
+            )
+            context.restoreGState()
+        }
+
+        context.setFillColor(color)
         context.textPosition = origin
         CTLineDraw(
-            cachedLine(
-                text: text,
-                maxWidth: .greatestFiniteMagnitude
-            ),
+            line,
             context
         )
     }
@@ -90,7 +119,8 @@ final class CanvasTextRenderer {
         CTLineGetTypographicBounds(
             cachedLine(
                 text: text,
-                maxWidth: .greatestFiniteMagnitude
+                maxWidth: .greatestFiniteMagnitude,
+                glyphForm: .horizontal
             ),
             nil,
             nil,
@@ -103,46 +133,137 @@ final class CanvasTextRenderer {
             .map { text in
                 let line = makeLine(
                     text: text,
-                    maxWidth: .greatestFiniteMagnitude
+                    maxWidth: .greatestFiniteMagnitude,
+                    glyphForm: .horizontal
                 )
                 return CTLineGetTypographicBounds(line, nil, nil, nil)
             }
             .max() ?? 0
     }
 
-    /// 文字列を 1 文字ずつ縦に並べ、`rect` の上端から描く。`rect` からはみ出す文字は描かない。
     func drawVertically(
         _ text: String,
         in rect: CGRect,
+        maxColumnCount: Int = 1,
         color: CGColor,
         context: CGContext
     ) {
-        for (index, character) in text.enumerated() {
-            let characterRect = CGRect(
-                x: rect.minX,
-                y: rect.minY + CGFloat(index) * lineHeight,
-                width: rect.width,
-                height: lineHeight
-            )
-            guard characterRect.maxY <= rect.maxY else { return }
+        let layout = VerticalTextLayout(
+            rowCount: Int((rect.height / lineHeight).rounded(.down)),
+            maxColumnCount: maxColumnCount
+        )
+        let columns = layout.columns(of: text)
+        guard !columns.isEmpty else { return }
 
-            draw(
-                String(character),
-                in: characterRect,
-                alignment: .center,
-                color: color,
-                context: context
-            )
+        let columnCount = CGFloat(columns.count)
+        let columnWidth = min(
+            CTFontGetSize(font) * Const.verticalColumnPitchRatio,
+            rect.width / columnCount
+        )
+        let firstColumnMinX = rect.midX + columnWidth * columnCount / 2 - columnWidth
+        for (columnIndex, column) in columns.enumerated() {
+            for (rowIndex, character) in column.enumerated() {
+                let characterRect = CGRect(
+                    x: firstColumnMinX - CGFloat(columnIndex) * columnWidth,
+                    y: rect.minY + CGFloat(rowIndex) * lineHeight,
+                    width: columnWidth,
+                    height: lineHeight
+                )
+                switch VerticalGlyphOrientation(character) {
+                case .upright:
+                    draw(
+                        String(character),
+                        in: characterRect,
+                        alignment: .center,
+                        color: color,
+                        context: context
+                    )
+                case .sideways:
+                    drawSideways(
+                        character,
+                        centeredIn: characterRect,
+                        color: color,
+                        context: context
+                    )
+                case .verticalForm:
+                    drawVerticalForm(
+                        of: character,
+                        centeredIn: characterRect,
+                        color: color,
+                        context: context
+                    )
+                }
+            }
         }
+    }
+
+    private func drawSideways(
+        _ character: Character,
+        centeredIn rect: CGRect,
+        color: CGColor,
+        context: CGContext
+    ) {
+        let line = cachedLine(
+            text: String(character),
+            maxWidth: .greatestFiniteMagnitude,
+            glyphForm: .horizontal
+        )
+        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+
+        context.saveGState()
+        context.translateBy(
+            x: rect.midX,
+            y: rect.midY
+        )
+        context.rotate(by: .pi / 2)
+        context.setFillColor(color)
+        context.textMatrix = .init(scaleX: 1, y: -1)
+        context.textPosition = .init(
+            x: -width / 2,
+            y: (CTFontGetAscent(font) - CTFontGetDescent(font)) / 2
+        )
+        CTLineDraw(line, context)
+        context.restoreGState()
+    }
+
+    private func drawVerticalForm(
+        of character: Character,
+        centeredIn rect: CGRect,
+        color: CGColor,
+        context: CGContext
+    ) {
+        let line = cachedLine(
+            text: String(character),
+            maxWidth: .greatestFiniteMagnitude,
+            glyphForm: .vertical
+        )
+        let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
+
+        context.saveGState()
+        context.translateBy(
+            x: rect.midX,
+            y: rect.midY
+        )
+        context.rotate(by: -.pi / 2)
+        context.setFillColor(color)
+        context.textMatrix = .init(scaleX: 1, y: -1)
+        context.textPosition = .init(
+            x: advance / 2,
+            y: 0
+        )
+        CTLineDraw(line, context)
+        context.restoreGState()
     }
 
     private func cachedLine(
         text: String,
-        maxWidth: CGFloat
+        maxWidth: CGFloat,
+        glyphForm: GlyphForm
     ) -> CTLine {
         let cacheKey = LineCacheKey(
             text: text,
-            maxWidth: maxWidth
+            maxWidth: maxWidth,
+            glyphForm: glyphForm
         )
         if let line = lineCache[cacheKey] {
             return line
@@ -150,7 +271,8 @@ final class CanvasTextRenderer {
 
         let line = makeLine(
             text: text,
-            maxWidth: maxWidth
+            maxWidth: maxWidth,
+            glyphForm: glyphForm
         )
         lineCache[cacheKey] = line
         return line
@@ -158,11 +280,13 @@ final class CanvasTextRenderer {
 
     private func makeLine(
         text: String,
-        maxWidth: CGFloat
+        maxWidth: CGFloat,
+        glyphForm: GlyphForm
     ) -> CTLine {
         let attributes: [NSAttributedString.Key: Any] = [
             kCTFontAttributeName as NSAttributedString.Key: font,
             kCTForegroundColorFromContextAttributeName as NSAttributedString.Key: true,
+            kCTVerticalFormsAttributeName as NSAttributedString.Key: glyphForm == .vertical,
         ]
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(
@@ -185,8 +309,14 @@ final class CanvasTextRenderer {
         ) ?? line
     }
 
+    private enum GlyphForm {
+        case horizontal
+        case vertical
+    }
+
     private struct LineCacheKey: Hashable {
         let text: String
         let maxWidth: CGFloat
+        let glyphForm: GlyphForm
     }
 }

@@ -54,7 +54,11 @@ public struct TrainTime: Hashable, Sendable {
     }
 
     public func adding(minutes: Int) -> TrainTime {
-        .init(secondsSinceMidnight: secondsSinceMidnight + minutes * 60)
+        adding(.seconds(minutes * 60))
+    }
+
+    func adding(_ offset: Duration) -> TrainTime {
+        .init(secondsSinceMidnight: secondsSinceMidnight + Int(offset.components.seconds))
     }
 
     /// `baseTime` から進んだ時間。`baseTime` より前の時刻は、翌日の時刻として扱う。

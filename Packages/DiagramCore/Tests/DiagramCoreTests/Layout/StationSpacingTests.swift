@@ -2,7 +2,7 @@ import DiagramCore
 import Testing
 
 struct StationSpacingTests {
-    @Test("区間ごとに、上下の全列車のうち日付をまたぐ列車を含めて最も短い所要時間を間隔にし、走る列車が無い区間は 1 分にする")
+    @Test("区間ごとに、上下の全列車のうち日付をまたぐ列車を含めて最も短い所要時間を間隔にし、走る列車が無い区間は路線の既定の駅間幅にする")
     func minimumRunMinutes() throws {
         let stations = (0..<4).map { Station(name: "駅\($0)") }
         let trainType = TrainType(name: "普通")
@@ -46,12 +46,13 @@ struct StationSpacingTests {
                         shortUpTrain,
                     ]
                 )
-            ]
+            ],
+            defaultStationSpacing: .init(minutes: 4)
         )
 
         let spacing = StationSpacing(route: route)
 
-        #expect(spacing.minutesBetweenStations == [3, 1, 10])
+        #expect(spacing.minutesBetweenStations == [3, 4, 10])
     }
 
     @Test("発駅が着時刻だけを持つ区間の場合、着時刻から着駅の着時刻までを間隔にする")

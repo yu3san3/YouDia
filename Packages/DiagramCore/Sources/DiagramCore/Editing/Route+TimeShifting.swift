@@ -23,7 +23,7 @@ extension Route {
                 targetStationIDs = [stationID]
             }
             train.shiftTimes(
-                by: minutes,
+                by: .seconds(minutes * 60),
                 at: targetStationIDs
             )
         }
@@ -38,14 +38,14 @@ public enum TimeShiftScope: Hashable, Sendable {
 
 extension Train {
     mutating func shiftTimes(
-        by minutes: Int,
+        by offset: Duration,
         at stationIDs: some Sequence<Station.ID>
     ) {
         for stationID in stationIDs {
             guard var stationTime = stationTimes[stationID] else { continue }
 
-            stationTime.arrival = stationTime.arrival?.adding(minutes: minutes)
-            stationTime.departure = stationTime.departure?.adding(minutes: minutes)
+            stationTime.arrival = stationTime.arrival?.adding(offset)
+            stationTime.departure = stationTime.departure?.adding(offset)
             setStationTime(stationTime, at: stationID)
         }
     }

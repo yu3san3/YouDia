@@ -5,31 +5,44 @@ struct CommittingTextField: View {
     let title: LocalizedStringKey
     let text: String
     var prompt: Text?
+    var axis: Axis = .horizontal
+    var isFocusRequested: Binding<Bool> = .constant(false)
     let onCommit: (String) -> Void
 
     @State private var draft = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField(title, text: $draft, prompt: prompt)
-            .focused($isFocused)
-            .focusedValue(\.isEditingText, isFocused)
-            .onAppear {
+        TextField(
+            title,
+            text: $draft,
+            prompt: prompt,
+            axis: axis
+        )
+        .focused($isFocused)
+        .focusedValue(\.isEditingText, isFocused)
+        .onAppear {
+            draft = text
+        }
+        .onChange(of: text) {
+            if !isFocused {
                 draft = text
             }
-            .onChange(of: text) {
-                if !isFocused {
-                    draft = text
-                }
+        }
+        .onChange(of: isFocused) {
+            if !isFocused {
+                commit()
+                draft = text
             }
-            .onChange(of: isFocused) {
-                if !isFocused {
-                    commit()
-                    draft = text
-                }
-            }
-            .onSubmit(commit)
-            .onDisappear(perform: commit)
+        }
+        .onSubmit(commit)
+        .onDisappear(perform: commit)
+        .task(id: isFocusRequested.wrappedValue) {
+            guard isFocusRequested.wrappedValue else { return }
+
+            isFocused = true
+            isFocusRequested.wrappedValue = false
+        }
     }
 
     private func commit() {

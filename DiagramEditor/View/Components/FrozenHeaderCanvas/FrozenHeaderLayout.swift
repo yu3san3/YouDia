@@ -15,6 +15,17 @@ struct FrozenHeaderLayout {
 
     var loopsHorizontally: Bool { loopPeriod != nil }
 
+    /// 表示領域の座標で、本体が見えている範囲
+    var visibleBodyFrame: CGRect {
+        .init(
+            origin: .init(
+                x: headerSize.width,
+                y: headerSize.height
+            ),
+            size: visibleBodySize
+        )
+    }
+
     private var visibleBodyCenter: CGPoint {
         .init(
             x: headerSize.width + visibleBodySize.width / 2,
@@ -95,6 +106,21 @@ struct FrozenHeaderLayout {
         )
     }
 
+    func offset(restoring savedOffset: CGPoint) -> CGPoint {
+        normalizedOffset(clampedOffset(savedOffset))
+    }
+
+    /// `location` は表示領域の座標。見出しの上や表示領域の外でも、本体の座標系での位置を返す。
+    func bodyPoint(
+        at location: CGPoint,
+        offset: CGPoint
+    ) -> CGPoint {
+        .init(
+            x: location.x - headerSize.width + offset.x,
+            y: location.y - headerSize.height + offset.y
+        )
+    }
+
     /// `location` は表示領域の座標。見出しの上なら見出しの領域の座標を返し、表示領域の外なら `nil` を返す。
     func canvasLocation(
         at location: CGPoint,
@@ -107,15 +133,18 @@ struct FrozenHeaderLayout {
             && location.y <= headerSize.height + visibleBodySize.height
         guard isInsideView else { return nil }
 
-        let rawBodyX = location.x - headerSize.width + offset.x
+        let rawBodyPoint = bodyPoint(
+            at: location,
+            offset: offset
+        )
         let bodyX =
             loopPeriod.map {
                 Self.positiveRemainder(
-                    of: rawBodyX,
+                    of: rawBodyPoint.x,
                     dividingBy: $0
                 )
-            } ?? rawBodyX
-        let bodyY = location.y - headerSize.height + offset.y
+            } ?? rawBodyPoint.x
+        let bodyY = rawBodyPoint.y
         let isInRowHeader = location.x < headerSize.width
         let isInColumnHeader = location.y < headerSize.height
 
@@ -163,29 +192,46 @@ struct FrozenHeaderLayout {
         )
     }
 
+    /// 横にループする内容では、`bodyRect` がどの周の座標でも、可視範囲に最も近い周にあるものとして扱う。
     func offset(
         revealing bodyRect: CGRect,
+        placement: CanvasRevealRequest.Placement,
         from offset: CGPoint
     ) -> CGPoint {
         let visibleRect = CGRect(origin: offset, size: visibleBodySize)
+        let targetRect =
+            loopPeriod.map { period in
+                let loopShift = ((visibleRect.midX - bodyRect.midX) / period).rounded() * period
+                return bodyRect.offsetBy(
+                    dx: loopShift,
+                    dy: 0
+                )
+            } ?? bodyRect
         var newOffset = offset
-        let coversVisibleX = bodyRect.minX <= visibleRect.minX && bodyRect.maxX >= visibleRect.maxX
-        let coversVisibleY = bodyRect.minY <= visibleRect.minY && bodyRect.maxY >= visibleRect.maxY
-        if !coversVisibleX {
-            if bodyRect.minX < visibleRect.minX {
-                newOffset.x = bodyRect.minX
-            } else if bodyRect.maxX > visibleRect.maxX {
-                newOffset.x = bodyRect.maxX - visibleBodySize.width
+        let coversVisibleX =
+            targetRect.minX <= visibleRect.minX && targetRect.maxX >= visibleRect.maxX
+        let coversVisibleY =
+            targetRect.minY <= visibleRect.minY && targetRect.maxY >= visibleRect.maxY
+        let isOutsideVisibleX =
+            targetRect.maxX <= visibleRect.minX || targetRect.minX >= visibleRect.maxX
+        let alignsToLeadingEdge = placement == .leadingEdge && isOutsideVisibleX
+        if alignsToLeadingEdge {
+            newOffset.x = targetRect.minX
+        } else if !coversVisibleX {
+            if targetRect.minX < visibleRect.minX {
+                newOffset.x = targetRect.minX
+            } else if targetRect.maxX > visibleRect.maxX {
+                newOffset.x = targetRect.maxX - visibleBodySize.width
             }
         }
         if !coversVisibleY {
-            if bodyRect.minY < visibleRect.minY {
-                newOffset.y = bodyRect.minY
-            } else if bodyRect.maxY > visibleRect.maxY {
-                newOffset.y = bodyRect.maxY - visibleBodySize.height
+            if targetRect.minY < visibleRect.minY {
+                newOffset.y = targetRect.minY
+            } else if targetRect.maxY > visibleRect.maxY {
+                newOffset.y = targetRect.maxY - visibleBodySize.height
             }
         }
-        return clampedOffset(newOffset)
+        return normalizedOffset(clampedOffset(newOffset))
     }
 
     /// `context` は表示領域の左上を原点とし、y 軸を下向きにしておく。
@@ -195,10 +241,7 @@ struct FrozenHeaderLayout {
         context: CGContext,
         environment: EnvironmentValues
     ) {
-        let bodyFrame = CGRect(
-            origin: .init(x: headerSize.width, y: headerSize.height),
-            size: visibleBodySize
-        )
+        let bodyFrame = visibleBodyFrame
         let columnHeaderFrame = CGRect(
             origin: .init(x: headerSize.width, y: 0),
             size: .init(width: visibleBodySize.width, height: headerSize.height)
@@ -242,7 +285,10 @@ struct FrozenHeaderLayout {
                 context.clip(to: piece.rect)
                 content.draw(
                     region,
-                    in: piece.rect,
+                    in: visibleRect.offsetBy(
+                        dx: -piece.shift,
+                        dy: 0
+                    ),
                     context: context,
                     environment: environment
                 )

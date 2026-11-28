@@ -16,6 +16,7 @@ final class DiagramViewState {
     )
     var showsUpTrains = true
     var showsDownTrains = true
+    var showsTrainLabels = true
 
     var shownDirections: Set<TrainDirection> {
         let directions: [TrainDirection?] = [
@@ -24,4 +25,12 @@ final class DiagramViewState {
         ]
         return Set(directions.compactMap { $0 })
     }
+
+    var trainLabelVisibility: TrainLabelVisibility {
+        showsTrainLabels ? .allTrains : .emphasizedTrainsOnly
+    }
+}
+
+extension FocusedValues {
+    @Entry var diagramViewState: DiagramViewState?
 }
