@@ -1,0 +1,120 @@
+# GITHUB_TOKEN で PR を作るため、リポジトリの Settings > Actions > General で "Allow GitHub Actions to create and approve pull requests" を有効にしておく必要がある。
+name: Create release pull request
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: リリースするバージョン (例 0.3.0)
+        required: true
+        type: string
+      base-branch:
+        description: 切り出し元。ホットフィックスは develop の未リリースの変更を含めないよう main から切る
+        required: true
+        type: choice
+        options:
+          - develop
+          - main
+        default: develop
+
+# 同時に 2 回起動すると、どちらも未完了のリリースの検査を通り、同じビルド番号を使うため
+concurrency:
+  group: create-release-pull-request
+  cancel-in-progress: false
+
+jobs:
+  create-release-pull-request:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      commit-sha: ${{ steps.push-release-branch.outputs.commit-sha }}
+    env:
+      VERSION: ${{ inputs.version }}
+      RELEASE_BRANCH: release/${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base-branch }}
+
+      - name: Bump version
+        run: |
+          if [[ ! -f scripts/bump_version.sh ]]; then
+            echo "::error::${{ inputs.base-branch }} にリリース用のスクリプトがない。main から切れるのは、初回のリリースを main へマージした後である"
+            exit 1
+          fi
+          scripts/bump_version.sh "$VERSION"
+
+      - name: Check that no release is unfinished and the version is unused
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # ビルド番号は切り出し元の値に 1 を足して決めるため、前のリリースの番号が develop に入る前に始めると同じ番号になる
+          unfinished_release_pull_request_count="$(gh pr list --state open --json headRefName,baseRefName --jq '
+            [.[] | select(
+              (.baseRefName == "main" and (.headRefName | startswith("release/")))
+              or (.baseRefName == "develop" and .headRefName == "main")
+            )] | length')"
+          if [[ "$unfinished_release_pull_request_count" != "0" ]]; then
+            echo "::error::main へのリリース PR か、develop へ戻す PR が開いている"
+            exit 1
+          fi
+
+          status=0
+          git ls-remote --exit-code origin "refs/tags/v$VERSION" "refs/heads/$RELEASE_BRANCH" || status=$?
+          case "$status" in
+            0)
+              echo "::error::タグ v$VERSION かブランチ $RELEASE_BRANCH がすでに存在する"
+              exit 1
+              ;;
+            2) ;;
+            *)
+              echo "::error::origin を確認できなかった"
+              exit 1
+              ;;
+          esac
+
+      - name: Push release branch
+        id: push-release-branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$RELEASE_BRANCH"
+          git commit -am "chore: バージョンを $VERSION に更新"
+          git push origin "$RELEASE_BRANCH"
+          echo "commit-sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create \
+            --base main \
+            --head "$RELEASE_BRANCH" \
+            --title "Release v$VERSION" \
+            --body "$(cat <<EOF
+          GitHub Actions が、公証していない dmg を添付した v$VERSION の下書きのリリースを作る。このブランチへ push すると、下書きを作り直す。push しても作り直さないときは、main とのコンフリクトを解消する。
+
+          1. Releases の下書きで dmg とリリースノートを確認する。このブランチへ push したときは、下書きの作り直しが終わるのを待つ
+          2. 下書きで「Publish release」を押す。dmg をビルドしたコミットに v$VERSION のタグが付く
+          3. この PR をマージする。GitHub Actions が main を develop へ戻す
+
+          リリースを中止するときは、マージせずにこの PR を閉じる。GitHub Actions が下書きと release ブランチを消す。
+          EOF
+          )"
+
+      # push したブランチが残ると、同じバージョンで再実行したときに存在チェックで止まるため。
+      # push の途中で取り消すと push が済んでいるか分からないので、ブランチがなくても失敗させない
+      - name: Delete release branch on failure or cancellation
+        if: (failure() || cancelled()) && steps.push-release-branch.outcome != 'skipped'
+        run: git push origin --delete "$RELEASE_BRANCH" || true
+
+  draft-release:
+    needs: create-release-pull-request
+    permissions:
+      contents: write
+    uses: ./.github/workflows/draft-release.yml
+    with:
+      release-branch: release/${{ inputs.version }}
+      commit-sha: ${{ needs.create-release-pull-request.outputs.commit-sha }}

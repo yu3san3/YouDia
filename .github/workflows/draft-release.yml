@@ -1,0 +1,116 @@
+# GITHUB_TOKEN で作った PR は pull_request のワークフローを起動しないため、PR を作った直後の下書きは
+# create-release-pull-request.yml から workflow_call で呼んで作る。
+name: Draft release
+
+on:
+  workflow_call:
+    inputs:
+      release-branch:
+        required: true
+        type: string
+      commit-sha:
+        required: true
+        type: string
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+
+concurrency:
+  group: draft-release-${{ inputs.release-branch || github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  draft-release:
+    if: >-
+      github.event_name != 'pull_request'
+      || (startsWith(github.head_ref, 'release/')
+          && github.event.pull_request.head.repo.full_name == github.repository)
+    # Xcode 27 は macos-26 イメージに入っておらず、専用の xcode-27 イメージにある
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    env:
+      RELEASE_BRANCH: ${{ inputs.release-branch || github.head_ref }}
+      # 開発に使う Xcode と揃える。イメージの既定は 27.1 である
+      XCODE_PATH: /Applications/Xcode_27.2.app
+      RELEASE_NOTES: |
+        この dmg は Apple の公証を受けていません。初回は次のどちらかの手順で起動を許可してください。
+
+        - アプリを開こうとして警告が出たら、システム設定 > プライバシーとセキュリティ の「このまま開く」を押す
+        - ターミナルで `xattr -dr com.apple.quarantine /Applications/DiagramEditor.app` を実行する
+    steps:
+      - name: Read version from branch name
+        run: |
+          version="${RELEASE_BRANCH#release/}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::ブランチ名 $RELEASE_BRANCH からバージョンを読めない"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # ブランチ名ではなくコミットで取得する。PR のマージ後にブランチが消えても、この run を再実行できるようにするため
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit-sha || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          # 書き込みできるトークンを、外部パッケージを取得する xcodebuild の実行中に git の設定へ残さないため
+          persist-credentials: false
+
+      # 公開した後に作り直すと、既存のタグと食い違う dmg の下書きができるため止める
+      - name: Check that the version is not published
+        run: |
+          status=0
+          git ls-remote --exit-code origin "refs/tags/v$VERSION" || status=$?
+          case "$status" in
+            0)
+              echo "::error::v$VERSION は公開済み。修正は次のバージョンでリリースする"
+              exit 1
+              ;;
+            2) ;;
+            *)
+              echo "::error::origin を確認できなかった"
+              exit 1
+              ;;
+          esac
+
+      # main にだけある変更がマージで加わると、公開する dmg とタグの内容が食い違うため、マージ前に止める
+      - name: Check that merging into main adds nothing
+        run: |
+          git fetch origin main
+          if [[ "$(git merge-tree --write-tree origin/main HEAD)" != "$(git rev-parse 'HEAD^{tree}')" ]]; then
+            echo "::error::main に release ブランチにない変更がある。main を release ブランチへマージして push する"
+            exit 1
+          fi
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_PATH"
+
+      - name: Build dmg
+        id: build-dmg
+        run: |
+          # 代入を先に分けるのは、コマンド置換の失敗で step を止めるため
+          dmg_path="$(scripts/build_dmg.sh build "$VERSION")"
+          echo "path=$dmg_path" >> "$GITHUB_OUTPUT"
+
+      - name: Recreate draft release
+        env:
+          # 書き込みできるトークンを、外部パッケージを取得する xcodebuild の実行中に環境変数へ置かないため
+          GH_TOKEN: ${{ github.token }}
+          DMG_PATH: ${{ steps.build-dmg.outputs.path }}
+        run: |
+          old_draft_ids="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")"
+
+          # 公開したときに、dmg をビルドしたコミットへタグが付くよう、target にブランチ名ではなくコミットを渡す
+          gh release create "v$VERSION" "$DMG_PATH" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$(git rev-parse HEAD)" \
+            --title "v$VERSION" \
+            --notes "$RELEASE_NOTES" \
+            --generate-notes
+
+          # 新しい下書きを作れてから古い下書きを消し、下書きがなくなる時間を作らない
+          for draft_id in $old_draft_ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$draft_id"
+          done
