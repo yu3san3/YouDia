@@ -127,7 +127,6 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         return trainID(atX: point.x)
     }
 
-    /// `point` は本体の座標。
     func cell(at point: CGPoint) -> TimetableCell? {
         let rowIndex = Int((point.y / Const.rowHeight).rounded(.down))
         guard
@@ -143,7 +142,6 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
-    /// 本体の座標でのセルの矩形
     func rect(of cell: TimetableCell) -> CGRect? {
         let columnIndex = grid.trainColumns.firstIndex { $0.trainID == cell.trainID }
         let rowIndex = grid.timeRows.firstIndex(
@@ -160,7 +158,6 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
-    /// 本体の座標での、列車の列全体の矩形
     func columnRect(of trainID: Train.ID) -> CGRect? {
         let columnIndex = grid.trainColumns.firstIndex { $0.trainID == trainID }
         guard let columnIndex else { return nil }

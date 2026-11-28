@@ -146,7 +146,7 @@ struct DiagramTrainDrawer {
         }
     }
 
-    /// `point` は本体の座標。線から `Const.hitTolerance` 以内にある列車のうち、最も近いものを返す。
+    /// 線から `Const.hitTolerance` 以内にある列車のうち、最も近いものを返す。
     func trainID(at point: CGPoint) -> Train.ID? {
         let searchRect = CGRect(origin: point, size: .zero)
             .insetBy(dx: -Const.hitTolerance, dy: -Const.hitTolerance)
