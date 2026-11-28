@@ -75,12 +75,44 @@ struct TimetableGridTests {
         #expect(times == ["1000", "1004", "1005", "1010"])
     }
 
-    @Test("時刻がない場合は時刻欄の文字列が停車・通過の記号に、駅の時刻データがない場合は運行なしの記号になる")
+    @Test(
+        "時刻がない場合、途中駅の時刻欄の文字列が停車・通過の記号に、始発駅の着・終着駅の発と駅の時刻データがない欄が運行なしの記号になる"
+    )
     func symbols() {
         let stations: [Station] = [
             .init(name: "A", timeFormat: .arrivalAndDeparture, scale: .major),
             .init(name: "B", timeFormat: .departure),
-            .init(name: "C", timeFormat: .departure, scale: .major),
+            .init(name: "C", timeFormat: .departure),
+            .init(name: "D", timeFormat: .arrivalAndDeparture, scale: .major),
+            .init(name: "E", timeFormat: .departure, scale: .major),
+        ]
+        let train = Train(
+            direction: .down,
+            trainTypeID: trainType.id,
+            stationTimes: [
+                stations[0].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 0)),
+                stations[1].id: .init(handling: .pass),
+                stations[2].id: .init(handling: .stop),
+                stations[3].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 10)),
+            ]
+        )
+
+        let grid = TimetableGrid(
+            stations: stations,
+            trains: [train],
+            trainTypes: [trainType],
+            direction: .down
+        )
+
+        let times = grid.trainColumns.first?.times
+        #expect(times == ["･･", "1000", "ﾚ", "⚪︎", "1010", "･･", "･･"])
+    }
+
+    @Test("終着駅を時刻なしで通過する場合、終着駅の発の欄の文字列が通過の記号になる")
+    func passingTerminal() {
+        let stations: [Station] = [
+            .init(name: "A", timeFormat: .departure, scale: .major),
+            .init(name: "B", timeFormat: .arrivalAndDeparture, scale: .major),
         ]
         let train = Train(
             direction: .down,
@@ -99,6 +131,6 @@ struct TimetableGridTests {
         )
 
         let times = grid.trainColumns.first?.times
-        #expect(times == ["⚪︎", "1000", "ﾚ", "･･"])
+        #expect(times == ["1000", "ﾚ", "ﾚ"])
     }
 }

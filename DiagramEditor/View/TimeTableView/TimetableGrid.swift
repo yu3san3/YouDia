@@ -23,10 +23,14 @@ struct TimetableGrid: Sendable {
             stationRow.timeKinds.map { TimeRow(stationID: stationRow.stationID, kind: $0) }
         }
 
+        let orderedStationIDs = orderedStations.map(\.id)
+
         self.stationRows = stationRows
         self.timeRows = timeRows
         self.trainColumns = trains.map { train in
             let trainType = trainTypes.first { $0.id == train.trainTypeID }
+            let originStationID = train.originStationID(in: orderedStationIDs)
+            let terminalStationID = train.terminalStationID(in: orderedStationIDs)
             return .init(
                 trainID: train.id,
                 number: train.number,
@@ -37,8 +41,18 @@ struct TimetableGrid: Sendable {
                     .filter { !$0.isEmpty }
                     .joined(separator: " "),
                 times: timeRows.map { timeRow in
-                    Self.text(
-                        of: train.stationTimes[timeRow.stationID],
+                    let stationTime = train.stationTimes[timeRow.stationID]
+                    let isArrivalAtOrigin =
+                        timeRow.kind == .arrival && timeRow.stationID == originStationID
+                    let isDepartureFromTerminal =
+                        timeRow.kind == .departure && timeRow.stationID == terminalStationID
+                    let isStopWithoutTime =
+                        stationTime?.handling == .stop
+                        && stationTime?.time(of: timeRow.kind) == nil
+                    let isOutsideRun =
+                        (isArrivalAtOrigin || isDepartureFromTerminal) && isStopWithoutTime
+                    return Self.text(
+                        of: isOutsideRun ? nil : stationTime,
                         kind: timeRow.kind
                     )
                 },

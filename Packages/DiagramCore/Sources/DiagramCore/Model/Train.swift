@@ -66,11 +66,11 @@ public struct Train: Identifiable, Equatable, Sendable {
         stationTimes[stationID, default: .init(handling: .stop)].setTime(time, of: kind)
     }
 
-    func originStationID(in orderedStationIDs: [Station.ID]) -> Station.ID? {
+    public func originStationID(in orderedStationIDs: [Station.ID]) -> Station.ID? {
         orderedStationIDs.first { isRunning(at: $0) }
     }
 
-    func terminalStationID(in orderedStationIDs: [Station.ID]) -> Station.ID? {
+    public func terminalStationID(in orderedStationIDs: [Station.ID]) -> Station.ID? {
         orderedStationIDs.last { isRunning(at: $0) }
     }
 
