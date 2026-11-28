@@ -24,6 +24,7 @@ struct TopView: View {
     @State private var isInspectorPresented = false
     @State private var isRemarkFocusRequested = false
     @State private var isStationTimeCopyPresented = false
+    @State private var editingError: (any Error)?
 
     private var isDiagramShown: Bool {
         selectedTimetableID != nil && layout != .timetable
@@ -70,6 +71,9 @@ struct TopView: View {
             pasteShiftMinutes: pasteShiftMinutes,
             onRequestStationTimeCopy: {
                 isStationTimeCopyPresented = true
+            },
+            onEditingFailure: { error in
+                editingError = error
             }
         )
     }
@@ -148,6 +152,18 @@ struct TopView: View {
                     onCopy: timetableEditingActions.copyTimes
                 )
             }
+        }
+        .alert(
+            "CannotEdit",
+            isPresented: .init(
+                get: { editingError != nil },
+                set: { if !$0 { editingError = nil } }
+            ),
+            presenting: editingError
+        ) { _ in
+            Button("OK") {}
+        } message: { error in
+            Text(error.localizedDescription)
         }
         .onChange(of: sidebarSelection) {
             editorSelection.selectTrains([])
