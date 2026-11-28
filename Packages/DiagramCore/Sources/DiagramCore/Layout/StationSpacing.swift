@@ -1,6 +1,4 @@
 public struct StationSpacing: Equatable, Sendable {
-    public static let defaultMinutes = 1
-
     /// `route.stations` の順に、隣の駅までの間隔。要素数は駅数 - 1。
     public let minutesBetweenStations: [Int]
 
@@ -37,7 +35,7 @@ public struct StationSpacing: Equatable, Sendable {
                     )
                 }
             }
-            return runMinutes.min() ?? Self.defaultMinutes
+            return runMinutes.min() ?? route.defaultStationSpacing.minutes
         }
     }
 

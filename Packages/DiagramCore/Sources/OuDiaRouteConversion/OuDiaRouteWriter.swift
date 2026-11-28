@@ -22,6 +22,12 @@ struct OuDiaRouteWriter {
         ouDiaRoute.trainTypes = route.trainTypes.map(ouDiaTrainType)
         ouDiaRoute.timetables = timetables
         ouDiaRoute.diagramStartTime = .init(route.diagramStartTime)
+        let loadedSpacing = DefaultStationSpacing(
+            ouDiaValue: sourceRoute.defaultDiagramStationSpacing
+        )
+        if route.defaultStationSpacing != loadedSpacing {
+            ouDiaRoute.defaultDiagramStationSpacing = route.defaultStationSpacing.ouDiaValue
+        }
         ouDiaRoute.comment = route.comment
         return ouDiaRoute
     }

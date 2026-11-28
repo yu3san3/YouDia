@@ -4,6 +4,7 @@ public struct Route: Equatable, Sendable {
     public var trainTypes: [TrainType]
     public var timetables: [Timetable]
     public var diagramStartTime: TrainTime
+    public var defaultStationSpacing: DefaultStationSpacing
     public var comment: String
 
     public init(
@@ -12,6 +13,7 @@ public struct Route: Equatable, Sendable {
         trainTypes: [TrainType] = [],
         timetables: [Timetable] = [],
         diagramStartTime: TrainTime = .init(secondsSinceMidnight: 0),
+        defaultStationSpacing: DefaultStationSpacing = .standard,
         comment: String = ""
     ) {
         self.name = name
@@ -19,6 +21,7 @@ public struct Route: Equatable, Sendable {
         self.trainTypes = trainTypes
         self.timetables = timetables
         self.diagramStartTime = diagramStartTime
+        self.defaultStationSpacing = defaultStationSpacing
         self.comment = comment
     }
 

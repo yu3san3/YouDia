@@ -465,6 +465,38 @@
         }
       }
     },
+    "DefaultStationSpacing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Station Spacing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "既定の駅間幅"
+          }
+        }
+      }
+    },
+    "DefaultStationSpacingDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Height in the diagram of sections that no train runs through."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車の走らない駅間の、ダイヤグラムでの高さです。"
+          }
+        }
+      }
+    },
     "DeleteDia" : {
       "localizations" : {
         "en" : {
@@ -781,6 +813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "コメントの編集"
+          }
+        }
+      }
+    },
+    "EditDefaultStationSpacing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Default Station Spacing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "既定の駅間幅の編集"
           }
         }
       }

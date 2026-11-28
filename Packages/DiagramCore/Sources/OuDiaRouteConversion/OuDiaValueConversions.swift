@@ -79,6 +79,16 @@ extension OuDiaTime {
     }
 }
 
+extension DefaultStationSpacing {
+    init(ouDiaValue: Int) {
+        self.init(minutes: ouDiaValue / 60)
+    }
+
+    var ouDiaValue: Int {
+        minutes * 60
+    }
+}
+
 extension RGBColor {
     init(_ ouDiaColor: OuDiaColor) {
         self.init(
