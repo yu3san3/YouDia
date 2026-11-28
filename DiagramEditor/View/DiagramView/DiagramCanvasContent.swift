@@ -8,7 +8,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         static let timeRowHeight: CGFloat = 20
         static let fontSize: CGFloat = 12
         static let textPadding: CGFloat = 2
-        static let stationLineWidth: CGFloat = 1.2
+        static let regularStationLineWidth: CGFloat = 1.2
+        static let majorStationLineWidth: CGFloat = 2.5
         static let timeRowBorderWidth: CGFloat = 1
         static let gridColor = Color.gray.opacity(0.5)
         static let minimumGridSpacing: CGFloat = 4
@@ -39,7 +40,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         geometry: DiagramGeometry,
         scale: DiagramScale,
         shownDirections: Set<TrainDirection>,
-        emphasizedTrainIDs: Set<Train.ID>
+        emphasizedTrainIDs: Set<Train.ID>,
+        trainLabelVisibility: TrainLabelVisibility
     ) {
         let coordinates = DiagramCoordinates(scale: scale)
 
@@ -49,7 +51,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
             geometry: geometry,
             coordinates: coordinates,
             shownDirections: shownDirections,
-            emphasizedTrainIDs: emphasizedTrainIDs
+            emphasizedTrainIDs: emphasizedTrainIDs,
+            labelVisibility: trainLabelVisibility
         )
         self.textRenderer = .init(fontSize: Const.fontSize)
     }
@@ -76,13 +79,23 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
                 environment: environment
             )
         case .body:
+            // 周の外は切り取られるため、描く要素は周の中で選ぶ。
+            let loopRect = visibleRect.intersection(
+                .init(
+                    x: 0,
+                    y: visibleRect.minY,
+                    width: bodySize.width,
+                    height: visibleRect.height
+                )
+            )
             drawGrid(
-                in: visibleRect,
+                in: loopRect,
                 context: context,
                 environment: environment
             )
             trainDrawer.draw(
-                in: visibleRect,
+                in: loopRect,
+                emphasizedLabelArea: visibleRect,
                 context: context,
                 environment: environment
             )
@@ -100,6 +113,10 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     /// `point` は本体の座標
     func hitTarget(at point: CGPoint) -> DiagramHitTarget? {
         trainDrawer.hitTarget(at: point)
+    }
+
+    private static func stationLineWidth(of station: DiagramGeometry.StationMark) -> CGFloat {
+        station.isMajor ? Const.majorStationLineWidth : Const.regularStationLineWidth
     }
 
     private func drawTimes(
@@ -148,7 +165,6 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         let textColor = Color.primary.resolve(in: environment).cgColor
 
         context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
-        context.setLineWidth(Const.stationLineWidth)
         for station in geometry.stations {
             let lineY = coordinates.y(ofDistance: station.distance)
             let labelRect = CGRect(
@@ -166,6 +182,7 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
                 color: textColor,
                 context: context
             )
+            context.setLineWidth(Self.stationLineWidth(of: station))
             context.strokeLineSegments(between: [
                 .init(x: 0, y: lineY),
                 .init(x: Const.stationColumnWidth, y: lineY),
@@ -180,19 +197,30 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     ) {
         context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
 
-        let stationLineSegments = geometry.stations.flatMap { station in
-            let lineY = coordinates.y(ofDistance: station.distance)
-            return [
-                CGPoint(x: visibleRect.minX, y: lineY),
-                CGPoint(x: visibleRect.maxX, y: lineY),
-            ]
-        }
-        context.setLineWidth(Const.stationLineWidth)
         context.setLineDash(
             phase: 0,
             lengths: []
         )
-        context.strokeLineSegments(between: stationLineSegments)
+        let stationsByLineWidth = Dictionary(grouping: geometry.stations) { station in
+            Self.stationLineWidth(of: station)
+        }
+        for (lineWidth, stations) in stationsByLineWidth {
+            let segments = stations.flatMap { station in
+                let lineY = coordinates.y(ofDistance: station.distance)
+                return [
+                    CGPoint(
+                        x: visibleRect.minX,
+                        y: lineY
+                    ),
+                    CGPoint(
+                        x: visibleRect.maxX,
+                        y: lineY
+                    ),
+                ]
+            }
+            context.setLineWidth(lineWidth)
+            context.strokeLineSegments(between: segments)
+        }
 
         let gridTopY = DiagramCoordinates.verticalPadding
         let visibleTopY = max(gridTopY, visibleRect.minY)

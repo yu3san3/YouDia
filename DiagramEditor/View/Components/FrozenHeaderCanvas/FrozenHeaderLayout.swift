@@ -263,7 +263,10 @@ struct FrozenHeaderLayout {
                 context.clip(to: piece.rect)
                 content.draw(
                     region,
-                    in: piece.rect,
+                    in: visibleRect.offsetBy(
+                        dx: -piece.shift,
+                        dy: 0
+                    ),
                     context: context,
                     environment: environment
                 )

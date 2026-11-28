@@ -442,6 +442,8 @@
             self.scrollView = scrollView
 
             super.init(frame: .zero)
+
+            clipsToBounds = true
         }
 
         @available(*, unavailable)

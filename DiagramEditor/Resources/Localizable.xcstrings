@@ -1778,6 +1778,22 @@
         }
       }
     },
+    "ShowTrainLabels" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Train Labels"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車名を表示"
+          }
+        }
+      }
+    },
     "ShowUpTrains" : {
       "localizations" : {
         "en" : {

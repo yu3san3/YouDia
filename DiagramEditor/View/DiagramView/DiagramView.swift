@@ -62,7 +62,8 @@ struct DiagramView: View {
                     geometry: geometry,
                     scale: diagramViewState.scale,
                     shownDirections: diagramViewState.shownDirections,
-                    emphasizedTrainIDs: emphasizedTrainIDs
+                    emphasizedTrainIDs: emphasizedTrainIDs,
+                    trainLabelVisibility: diagramViewState.trainLabelVisibility
                 )
 
                 FrozenHeaderCanvas(

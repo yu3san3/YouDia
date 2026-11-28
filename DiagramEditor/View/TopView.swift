@@ -24,6 +24,10 @@ struct TopView: View {
     @State private var isInspectorPresented = false
     @State private var isStationTimeCopyPresented = false
 
+    private var isDiagramShown: Bool {
+        selectedTimetableID != nil && layout != .timetable
+    }
+
     private var selectedTimetableID: Timetable.ID? {
         guard case let .timetable(timetableID) = sidebarSelection else { return nil }
 
@@ -130,6 +134,7 @@ struct TopView: View {
         }
         .focusedSceneValue(\.timetableEditingActions, timetableEditingActions)
         .focusedSceneValue(\.printingActions, printingActions)
+        .focusedSceneValue(\.diagramViewState, isDiagramShown ? diagramViewState : nil)
         .sheet(isPresented: $isStationTimeCopyPresented) {
             if let timetableEditingActions {
                 StationTimeCopySheet(

@@ -6,12 +6,16 @@ import SwiftUI
 struct DiagramTrainDrawer {
     private enum Const {
         static let lineWidth: CGFloat = 1
-        static let emphasizedLineWidth: CGFloat = 2.5
+        static let emphasizedLineWidth: CGFloat = 3.5
         static let boldLineWidthScale: CGFloat = 2
         static let minimumContrastRatio: Float = 4.5
         static let stopMarkRadius: CGFloat = 2.5
         static let labelFontSize: CGFloat = 11
-        static let labelOffset = CGPoint(x: 4, y: -3)
+        static let emphasizedLabelFontSize: CGFloat = 14
+        static let emphasizedLabelMargin: CGFloat = 16
+        static let labelOffset = CGPoint(x: 4, y: -6)
+        static let emphasizedLabelOffset = CGPoint(x: 4, y: -8)
+        static let labelOutlineWidth: CGFloat = 2.5
         static let hitTolerance: CGFloat = 5
         static let stationHitTolerance: CGFloat = 6
         /// 1 分あたりの横幅がこれより狭いと、丸印と列車名が重なって読めず、描く時間も長くなるため描かない。
@@ -22,6 +26,7 @@ struct DiagramTrainDrawer {
     private let coordinates: DiagramCoordinates
     private let shownDirections: Set<TrainDirection>
     private let emphasizedTrainIDs: Set<Train.ID>
+    private let labelVisibility: TrainLabelVisibility
     private let labelRenderer: CanvasTextRenderer
     private let emphasizedLabelRenderer: CanvasTextRenderer
     /// 0 時をまたぐ丸印と列車名を、隣の日の周にも描くための横のずらし幅。
@@ -33,15 +38,17 @@ struct DiagramTrainDrawer {
         geometry: DiagramGeometry,
         coordinates: DiagramCoordinates,
         shownDirections: Set<TrainDirection>,
-        emphasizedTrainIDs: Set<Train.ID>
+        emphasizedTrainIDs: Set<Train.ID>,
+        labelVisibility: TrainLabelVisibility
     ) {
         self.geometry = geometry
         self.coordinates = coordinates
         self.shownDirections = shownDirections
         self.emphasizedTrainIDs = emphasizedTrainIDs
+        self.labelVisibility = labelVisibility
         self.labelRenderer = .init(fontSize: Const.labelFontSize)
         self.emphasizedLabelRenderer = .init(
-            fontSize: Const.labelFontSize,
+            fontSize: Const.emphasizedLabelFontSize,
             fontType: .emphasizedSystem
         )
         self.dayShifts = [-coordinates.dayWidth, 0, coordinates.dayWidth]
@@ -49,6 +56,7 @@ struct DiagramTrainDrawer {
 
     func draw(
         in visibleRect: CGRect,
+        emphasizedLabelArea: CGRect,
         context: CGContext,
         environment: EnvironmentValues
     ) {
@@ -101,25 +109,22 @@ struct DiagramTrainDrawer {
             context: context
         )
         let shownTrainPaths = geometry.trainPaths.filter { shownDirections.contains($0.direction) }
-        let showsLabels = coordinates.scale.horizontal >= Const.minimumHorizontalScaleForDetails
+        let isScaleLargeEnoughForLabels =
+            coordinates.scale.horizontal >= Const.minimumHorizontalScaleForDetails
+        let showsLabels = isScaleLargeEnoughForLabels && labelVisibility == .allTrains
         for trainPath in shownTrainPaths
         where showsLabels && !emphasizedTrainIDs.contains(trainPath.id) {
             drawLabel(
                 of: trainPath,
                 color: style(trainPath).color,
-                renderer: labelRenderer,
+                outlineColor: backgroundColor,
                 in: visibleRect,
                 context: context
             )
         }
 
         let emphasizedTrains = trains.filter { emphasizedTrainIDs.contains($0.trainPath.id) }
-        drawDwells(
-            of: emphasizedTrains,
-            lineWidth: Const.emphasizedLineWidth,
-            context: context
-        )
-        drawRuns(
+        drawJoinedLines(
             of: emphasizedTrains,
             lineWidth: Const.emphasizedLineWidth,
             context: context
@@ -131,11 +136,11 @@ struct DiagramTrainDrawer {
             context: context
         )
         for trainPath in shownTrainPaths where emphasizedTrainIDs.contains(trainPath.id) {
-            drawLabel(
+            drawLabelAtVisibleEntry(
                 of: trainPath,
                 color: style(trainPath).color,
-                renderer: emphasizedLabelRenderer,
-                in: visibleRect,
+                outlineColor: backgroundColor,
+                in: emphasizedLabelArea,
                 context: context
             )
         }
@@ -198,9 +203,13 @@ struct DiagramTrainDrawer {
         geometry.trainPaths
             .filter { shownDirections.contains($0.direction) }
             .compactMap { trainPath in
+                let maxLineWidth = max(
+                    Const.emphasizedLineWidth,
+                    Const.lineWidth * Const.boldLineWidthScale
+                )
                 let polylines = trainPath.polylines.filter { polyline in
                     coordinates.rect(polyline.bounds)
-                        .insetBy(dx: -Const.emphasizedLineWidth, dy: -Const.emphasizedLineWidth)
+                        .insetBy(dx: -maxLineWidth, dy: -maxLineWidth)
                         .intersects(rect)
                 }
                 guard !polylines.isEmpty else { return nil }
@@ -290,6 +299,31 @@ struct DiagramTrainDrawer {
         )
     }
 
+    private func drawJoinedLines(
+        of trains: [DrawnTrain],
+        lineWidth: CGFloat,
+        context: CGContext
+    ) {
+        context.saveGState()
+        context.setLineJoin(.round)
+        for train in trains {
+            let path = CGMutablePath()
+            for polyline in train.polylines {
+                path.addLines(between: polyline.points.map(coordinates.point))
+            }
+
+            context.setLineWidth(lineWidth)
+            context.setStrokeColor(train.style.color)
+            context.setLineDash(
+                phase: 0,
+                lengths: train.style.dash
+            )
+            context.addPath(path)
+            context.strokePath()
+        }
+        context.restoreGState()
+    }
+
     /// 描く回数を減らすため、丸印は種別ごとにまとめて描く。
     private func drawStopMarks(
         of trains: [DrawnTrain],
@@ -339,7 +373,7 @@ struct DiagramTrainDrawer {
     private func drawLabel(
         of trainPath: DiagramGeometry.TrainPath,
         color: CGColor,
-        renderer: CanvasTextRenderer,
+        outlineColor: CGColor,
         in visibleRect: CGRect,
         context: CGContext
     ) {
@@ -366,7 +400,7 @@ struct DiagramTrainDrawer {
         let firstRun = zip(scaledPoints, scaledPoints.dropFirst()).first { $0.y != $1.y }
         guard let (start, end) = firstRun else { return }
 
-        let reach = renderer.width(of: label) + Const.labelFontSize
+        let reach = labelRenderer.width(of: label) + Const.labelFontSize
         let labelBounds = CGRect(origin: start, size: .zero).insetBy(dx: -reach, dy: -reach)
         let angle = atan2(end.y - start.y, end.x - start.x)
 
@@ -383,14 +417,122 @@ struct DiagramTrainDrawer {
                 y: start.y
             )
             context.rotate(by: angle)
-            renderer.draw(
+            labelRenderer.draw(
                 label,
                 baselineOrigin: Const.labelOffset,
                 color: color,
+                outline: .init(
+                    color: outlineColor,
+                    width: Const.labelOutlineWidth
+                ),
                 context: context
             )
             context.restoreGState()
         }
+    }
+
+    private func drawLabelAtVisibleEntry(
+        of trainPath: DiagramGeometry.TrainPath,
+        color: CGColor,
+        outlineColor: CGColor,
+        in area: CGRect,
+        context: CGContext
+    ) {
+        let label = trainPath.label
+        guard !label.isEmpty else { return }
+
+        let labelArea = area.insetBy(
+            dx: Const.emphasizedLabelMargin,
+            dy: Const.emphasizedLabelMargin
+        )
+        guard !labelArea.isNull else { return }
+
+        let runs = dayShifts.flatMap { shift in
+            trainPath.polylines.flatMap { polyline in
+                let points = polyline.points.map { point in
+                    let scaledPoint = coordinates.point(point)
+                    return CGPoint(
+                        x: scaledPoint.x + shift,
+                        y: scaledPoint.y
+                    )
+                }
+                return zip(points, points.dropFirst()).filter { start, end in start.y != end.y }
+            }
+        }
+        let anchor =
+            runs
+            .compactMap { start, end -> (point: CGPoint, angle: CGFloat)? in
+                let entryPoint = Self.entryPoint(
+                    ofSegmentFrom: start,
+                    to: end,
+                    into: labelArea
+                )
+                guard let entryPoint else { return nil }
+
+                let angle = atan2(
+                    end.y - start.y,
+                    end.x - start.x
+                )
+                return (point: entryPoint, angle: angle)
+            }
+            .min { $0.point.x < $1.point.x }
+        guard let anchor else { return }
+
+        context.saveGState()
+        context.translateBy(
+            x: anchor.point.x,
+            y: anchor.point.y
+        )
+        context.rotate(by: anchor.angle)
+        emphasizedLabelRenderer.draw(
+            label,
+            baselineOrigin: Const.emphasizedLabelOffset,
+            color: color,
+            outline: .init(
+                color: outlineColor,
+                width: Const.labelOutlineWidth
+            ),
+            context: context
+        )
+        context.restoreGState()
+    }
+
+    static func entryPoint(
+        ofSegmentFrom start: CGPoint,
+        to end: CGPoint,
+        into rect: CGRect
+    ) -> CGPoint? {
+        let delta = CGVector(
+            dx: end.x - start.x,
+            dy: end.y - start.y
+        )
+        let boundaries: [(direction: CGFloat, distanceInside: CGFloat)] = [
+            (-delta.dx, start.x - rect.minX),
+            (delta.dx, rect.maxX - start.x),
+            (-delta.dy, start.y - rect.minY),
+            (delta.dy, rect.maxY - start.y),
+        ]
+        var entry: CGFloat = 0
+        var exit: CGFloat = 1
+        for (direction, distanceInside) in boundaries {
+            if direction == 0 {
+                guard distanceInside >= 0 else { return nil }
+
+                continue
+            }
+            let progress = distanceInside / direction
+            if direction < 0 {
+                entry = max(entry, progress)
+            } else {
+                exit = min(exit, progress)
+            }
+        }
+        guard entry <= exit else { return nil }
+
+        return .init(
+            x: start.x + delta.dx * entry,
+            y: start.y + delta.dy * entry
+        )
     }
 
     private static func distance(
@@ -432,6 +574,11 @@ private struct DrawnTrain {
     /// 描く範囲にかかる折れ線
     let polylines: [DiagramGeometry.Polyline]
     let style: ResolvedLineStyle
+}
+
+enum TrainLabelVisibility {
+    case allTrains
+    case emphasizedTrainsOnly
 }
 
 /// ダイヤグラムでつかんだもの。`stationID` が `nil` なら線の途中をつかんでいる。

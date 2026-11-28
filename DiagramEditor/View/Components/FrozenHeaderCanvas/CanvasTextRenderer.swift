@@ -10,6 +10,12 @@ final class CanvasTextRenderer {
         case trailing
     }
 
+    struct Outline {
+        let color: CGColor
+        /// 文字の輪郭から外側へ広げる幅
+        let width: CGFloat
+    }
+
     private let font: CTFont
     private var lineCache: [LineCacheKey: CTLine] = [:]
 
@@ -69,18 +75,35 @@ final class CanvasTextRenderer {
         _ text: String,
         baselineOrigin origin: CGPoint,
         color: CGColor,
+        outline: Outline? = nil,
         context: CGContext
     ) {
         guard !text.isEmpty else { return }
 
-        context.setFillColor(color)
+        let line = cachedLine(
+            text: text,
+            maxWidth: .greatestFiniteMagnitude
+        )
         context.textMatrix = .init(scaleX: 1, y: -1)
+
+        if let outline {
+            context.saveGState()
+            context.setTextDrawingMode(.stroke)
+            context.setStrokeColor(outline.color)
+            context.setLineWidth(outline.width * 2)
+            context.setLineJoin(.round)
+            context.textPosition = origin
+            CTLineDraw(
+                line,
+                context
+            )
+            context.restoreGState()
+        }
+
+        context.setFillColor(color)
         context.textPosition = origin
         CTLineDraw(
-            cachedLine(
-                text: text,
-                maxWidth: .greatestFiniteMagnitude
-            ),
+            line,
             context
         )
     }

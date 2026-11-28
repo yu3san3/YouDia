@@ -34,6 +34,7 @@ struct DiagramGeometry: Sendable {
             .init(
                 id: station.id,
                 name: station.name,
+                isMajor: station.scale == .major,
                 distance: distance
             )
         }
@@ -75,6 +76,7 @@ extension DiagramGeometry {
     struct StationMark: Sendable {
         let id: Station.ID
         let name: String
+        let isMajor: Bool
         let distance: CGFloat
     }
 

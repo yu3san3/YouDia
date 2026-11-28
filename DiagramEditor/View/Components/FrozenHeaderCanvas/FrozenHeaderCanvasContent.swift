@@ -12,6 +12,7 @@ protocol FrozenHeaderCanvasContent {
     var loopsHorizontally: Bool { get }
 
     /// `visibleRect` は領域自身の座標系での可視範囲。`columnHeader` は x 座標を、`rowHeader` は y 座標を `body` と共有する。
+    /// 横にループする場合は、各周の座標で表した可視範囲の全体を渡すため、周の外にはみ出すことがある。
     func draw(
         _ region: FrozenHeaderRegion,
         in visibleRect: CGRect,

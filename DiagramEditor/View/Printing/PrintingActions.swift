@@ -30,7 +30,8 @@ struct PrintingActions {
             geometry: geometry,
             scale: diagramViewState.scale,
             shownDirections: diagramViewState.shownDirections,
-            emphasizedTrainIDs: []
+            emphasizedTrainIDs: [],
+            trainLabelVisibility: diagramViewState.trainLabelVisibility
         )
         run(content: content)
     }
