@@ -1,3 +1,5 @@
+import Foundation
+
 extension Route {
     /// 列車を `index` の位置に足す。種別は最初の種別にする。
     @discardableResult
@@ -46,6 +48,33 @@ extension Route {
         try updateTimetable(timetableID) { timetable in
             timetable.downTrains.removeAll { trainIDs.contains($0.id) }
             timetable.upTrains.removeAll { trainIDs.contains($0.id) }
+        }
+    }
+
+    /// 列車を、元の並びを保ったまま移す。`destination` は移す前の並びでの位置。
+    public mutating func moveTrains(
+        _ trainIDs: Set<Train.ID>,
+        direction: TrainDirection,
+        toOffset destination: Int,
+        in timetableID: Timetable.ID
+    ) throws {
+        try updateTimetable(timetableID) { timetable in
+            var directionTrains = timetable.trains(for: direction)
+            let sourceIndices = IndexSet(
+                directionTrains.indices.filter { trainIDs.contains(directionTrains[$0].id) }
+            )
+            let clampedDestination = min(
+                max(
+                    destination,
+                    0
+                ),
+                directionTrains.count
+            )
+            directionTrains.move(
+                fromOffsets: sourceIndices,
+                toOffset: clampedDestination
+            )
+            timetable.setTrains(directionTrains, for: direction)
         }
     }
 
@@ -118,7 +147,7 @@ extension Route {
                 train.setStationTime(stationTime, at: targetStationID)
             }
             train.shiftTimes(
-                by: shiftMinutes,
+                by: .seconds(shiftMinutes * 60),
                 at: Array(train.stationTimes.keys)
             )
             return train

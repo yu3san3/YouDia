@@ -8,9 +8,15 @@ struct FrozenHeaderCanvas {
     /// ピンチ操作で呼ぶ。引数は直前の呼び出しからの倍率。拡大・縮小しても、ピンチした位置の内容は動かない。
     var onMagnify: ((CGFloat) -> Void)?
     var onPointerEvent: ((CanvasPointerEvent) -> Void)?
+    /// ドラッグ中にポインタが本体の左右の端に近づいたら、横へスクロールする。macOS だけで使う。
+    ///
+    /// `CanvasPointerEvent` の `translation` でドラッグを扱う画面では、スクロールすると内容とポインタの位置がずれるため使わない。
+    var autoscrollsWhileDragging = false
     var onHover: ((CanvasLocation?) -> Void)?
     /// `.ignored` なら、メニューのショートカットなどへ渡す。
     var onKeyPress: ((CanvasKeyPress) -> KeyPress.Result)?
+    /// 返した項目が空ならメニューを出さない。macOS だけで使う。
+    var makeContextMenuItems: ((CanvasLocation) -> [CanvasMenuItem])?
     var cursor = CanvasCursor.arrow
     var editingField: CanvasEditingField?
     var revealRequest: CanvasRevealRequest?
@@ -41,8 +47,10 @@ struct FrozenHeaderCanvas {
         ) {
             view.onMagnify = onMagnify
             view.onPointerEvent = onPointerEvent
+            view.autoscrollsWhileDragging = autoscrollsWhileDragging
             view.onHover = onHover
             view.onKeyPress = onKeyPress
+            view.makeContextMenuItems = makeContextMenuItems
             view.pasteboardActions = pasteboardActions
             view.update(
                 content: content,

@@ -121,6 +121,8 @@ struct DiagramView: View {
             } else {
                 selection.selectTrain(trainID)
             }
+        case .secondaryClick:
+            break
         case let .dragBegan(location, modifiers):
             let target =
                 location.region == .body ? content.hitTarget(at: location.point) : nil
@@ -135,12 +137,12 @@ struct DiagramView: View {
                 movesOnlyStation: modifiers.contains(.option),
                 spacing: StationSpacing(route: route)
             )
-        case let .dragChanged(translation):
+        case let .dragChanged(translation, _):
             let minutes = Int((translation.width / content.scale.horizontal).rounded())
             if drag?.minutes != minutes {
                 drag?.minutes = minutes
             }
-        case let .dragEnded(translation):
+        case let .dragEnded(translation, _):
             guard var drag else { return }
 
             drag.minutes = Int((translation.width / content.scale.horizontal).rounded())
@@ -153,6 +155,8 @@ struct DiagramView: View {
                     timetableID: timetableID
                 )
             }
+        case .dragCancelled:
+            drag = nil
         }
     }
 }

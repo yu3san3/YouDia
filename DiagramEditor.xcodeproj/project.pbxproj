@@ -21,6 +21,7 @@
 		EF6B00022EC0000000000001 /* DiagramCore in Frameworks */ = {isa = PBXBuildFile; productRef = EF6B00012EC0000000000001 /* DiagramCore */; };
 		EF6B00042EC0000000000001 /* OuDiaRouteConversion in Frameworks */ = {isa = PBXBuildFile; productRef = EF6B00032EC0000000000001 /* OuDiaRouteConversion */; };
 		EF7C00022EC0000000000001 /* States/DiagramDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7C00012EC0000000000001 /* States/DiagramDocumentTests.swift */; };
+		EF7C00032EC0000000000001 /* States/EditorSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7C00042EC0000000000001 /* States/EditorSelectionTests.swift */; };
 		EF7C00052EC0000000000001 /* View/Components/FrozenHeaderCanvas/VerticalTextLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7C00062EC0000000000001 /* View/Components/FrozenHeaderCanvas/VerticalTextLayoutTests.swift */; };
 		EF7C00072EC0000000000001 /* View/Components/FrozenHeaderCanvas/VerticalGlyphOrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7C00082EC0000000000001 /* View/Components/FrozenHeaderCanvas/VerticalGlyphOrientationTests.swift */; };
 /* End PBXBuildFile section */
@@ -50,6 +51,7 @@
 		EF5A10072EC0000000000001 /* View/DiagramView/DiagramTrainDrawerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/DiagramView/DiagramTrainDrawerTests.swift; sourceTree = "<group>"; };
 		EF5A10082EC0000000000001 /* View/TimetableWorkspace/PaneSplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/TimetableWorkspace/PaneSplitTests.swift; sourceTree = "<group>"; };
 		EF7C00012EC0000000000001 /* States/DiagramDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = States/DiagramDocumentTests.swift; sourceTree = "<group>"; };
+		EF7C00042EC0000000000001 /* States/EditorSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = States/EditorSelectionTests.swift; sourceTree = "<group>"; };
 		EF7C00062EC0000000000001 /* View/Components/FrozenHeaderCanvas/VerticalTextLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/Components/FrozenHeaderCanvas/VerticalTextLayoutTests.swift; sourceTree = "<group>"; };
 		EF7C00082EC0000000000001 /* View/Components/FrozenHeaderCanvas/VerticalGlyphOrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = View/Components/FrozenHeaderCanvas/VerticalGlyphOrientationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -123,6 +125,7 @@
 				EF5A10052EC0000000000001 /* Extensions/Color.Resolved+ContrastTests.swift */,
 				EF5A10042EC0000000000001 /* View/DiagramView/DiagramScaleTests.swift */,
 				EF7C00012EC0000000000001 /* States/DiagramDocumentTests.swift */,
+				EF7C00042EC0000000000001 /* States/EditorSelectionTests.swift */,
 			);
 			path = DiagramEditorTests;
 			sourceTree = "<group>";
@@ -257,6 +260,7 @@
 				EF5A10052EC0000000000002 /* Extensions/Color.Resolved+ContrastTests.swift in Sources */,
 				EF5A10042EC0000000000002 /* View/DiagramView/DiagramScaleTests.swift in Sources */,
 				EF7C00022EC0000000000001 /* States/DiagramDocumentTests.swift in Sources */,
+				EF7C00032EC0000000000001 /* States/EditorSelectionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

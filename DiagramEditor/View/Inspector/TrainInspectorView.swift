@@ -5,6 +5,7 @@ struct TrainInspectorView: View {
     let trains: [Train]
     let trainTypes: [TrainType]
     let actions: TimetableEditingActions?
+    @Binding var isRemarkFocusRequested: Bool
 
     var body: some View {
         let trainIDs = Set(trains.map(\.id))
@@ -72,7 +73,9 @@ struct TrainInspectorView: View {
                     CommittingTextField(
                         title: "Remark",
                         text: commonValue(\.remark) ?? "",
-                        prompt: commonValue(\.remark) == nil ? Text("MultipleValues") : nil
+                        prompt: commonValue(\.remark) == nil ? Text("MultipleValues") : nil,
+                        axis: .vertical,
+                        isFocusRequested: $isRemarkFocusRequested
                     ) { newValue in
                         actions?.updateTrains(
                             trainIDs,
@@ -119,7 +122,8 @@ struct TrainInspectorView: View {
     TrainInspectorView(
         trains: Array(Route.sample.timetables[0].downTrains.prefix(1)),
         trainTypes: Route.sample.trainTypes,
-        actions: nil
+        actions: nil,
+        isRemarkFocusRequested: .constant(false)
     )
     .frame(width: 280, height: 400)
 }

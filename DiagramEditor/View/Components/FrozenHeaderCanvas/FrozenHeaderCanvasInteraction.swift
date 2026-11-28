@@ -15,12 +15,16 @@ struct CanvasModifiers: OptionSet, Hashable {
     static let control = CanvasModifiers(rawValue: 1 << 3)
 }
 
-/// ドラッグの移動量は、表示領域の座標での移動量で表す。
+/// ドラッグの `translation` は表示領域の座標での移動量で、`bodyPoint` は今の位置を、本体が見えている範囲に収めて本体の座標で表す。
 enum CanvasPointerEvent {
     case click(CanvasLocation, modifiers: CanvasModifiers, clickCount: Int)
+    /// 右クリックか Control+クリック
+    case secondaryClick(CanvasLocation)
     case dragBegan(CanvasLocation, modifiers: CanvasModifiers)
-    case dragChanged(translation: CGSize)
-    case dragEnded(translation: CGSize)
+    case dragChanged(translation: CGSize, bodyPoint: CGPoint)
+    case dragEnded(translation: CGSize, bodyPoint: CGPoint)
+    /// ドラッグ中に Escape キーを押した
+    case dragCancelled
 }
 
 struct CanvasKeyPress {
@@ -77,6 +81,14 @@ struct CanvasRevealRequest: Equatable {
 /// スクロールのたびに書き込むため、SwiftUI の再描画を起こさないよう `@Observable` にしない。
 final class CanvasScrollPosition {
     var offset: CGPoint?
+}
+
+enum CanvasMenuItem {
+    case action(
+        title: String,
+        perform: () -> Void
+    )
+    case separator
 }
 
 /// キャンバスが前面で選ばれているときに呼ぶ。

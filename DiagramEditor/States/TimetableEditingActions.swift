@@ -22,7 +22,7 @@ struct TimetableEditingActions {
         document.route.timetable(with: timetableID)?.trains(for: direction) ?? []
     }
 
-    private var insertionIndex: Int {
+    private var indexAfterSelection: Int {
         let trains = directionTrains
         let lastSelectedIndex = trains.lastIndex { selection.trainIDs.contains($0.id) }
         return lastSelectedIndex.map { $0 + 1 } ?? trains.count
@@ -152,8 +152,9 @@ struct TimetableEditingActions {
         }
     }
 
-    func insertNewTrain() {
-        let index = insertionIndex
+    /// 足した列車の先頭のセルにフォーカスする。
+    func insertNewTrain(_ position: TrainInsertionPosition = .afterSelection) {
+        let index = insertionIndex(of: position)
 
         var newTrainID: Train.ID?
         edit("InsertTrain") { route in
@@ -163,7 +164,16 @@ struct TimetableEditingActions {
                 in: timetableID
             )
         }
-        if let newTrainID {
+        guard let newTrainID else { return }
+
+        let firstCell = TimetableCell.first(
+            of: newTrainID,
+            stations: document.route.stations,
+            direction: direction
+        )
+        if let firstCell {
+            selection.focus(firstCell)
+        } else {
             selection.selectTrain(newTrainID)
         }
     }
@@ -186,6 +196,17 @@ struct TimetableEditingActions {
             )
         }
         selection.selectTrains(duplicateIDs)
+    }
+
+    func moveSelectedTrains(toOffset destination: Int) {
+        edit("ReorderTrains") { route in
+            try route.moveTrains(
+                selection.trainIDs,
+                direction: direction,
+                toOffset: destination,
+                in: timetableID
+            )
+        }
     }
 
     func updateTrains(
@@ -226,7 +247,7 @@ struct TimetableEditingActions {
     }
 
     func pasteTrains() {
-        let index = insertionIndex
+        let index = indexAfterSelection
         let shiftMinutes = clipboard.shiftMinutesForNextPaste(step: pasteShiftMinutes)
 
         var pastedIDs: [Train.ID]?
@@ -315,6 +336,22 @@ struct TimetableEditingActions {
         }
     }
 
+    private func insertionIndex(of position: TrainInsertionPosition) -> Int {
+        let trains = directionTrains
+        switch position {
+        case .afterSelection:
+            return indexAfterSelection
+        case let .before(trainID):
+            let index = trains.firstIndex { $0.id == trainID }
+            return index ?? trains.count
+        case let .after(trainID):
+            let index = trains.firstIndex { $0.id == trainID }
+            return index.map { $0 + 1 } ?? trains.count
+        case .end:
+            return trains.count
+        }
+    }
+
     private func edit(
         _ actionName: LocalizedStringResource,
         _ body: (inout Route) throws -> Void
@@ -331,6 +368,13 @@ struct TimetableEditingActions {
 
 extension FocusedValues {
     @Entry var timetableEditingActions: TimetableEditingActions?
+}
+
+enum TrainInsertionPosition {
+    case afterSelection
+    case before(Train.ID)
+    case after(Train.ID)
+    case end
 }
 
 enum FocusedTimeShiftScope {

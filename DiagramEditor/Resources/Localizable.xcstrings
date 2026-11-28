@@ -1009,6 +1009,38 @@
         }
       }
     },
+    "InsertTrainAfter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert Train After"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後ろに列車を挿入"
+          }
+        }
+      }
+    },
+    "InsertTrainBefore" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert Train Before"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前に列車を挿入"
+          }
+        }
+      }
+    },
     "JoinTrains" : {
       "localizations" : {
         "en" : {
@@ -1582,6 +1614,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ダイヤ名を変更"
+          }
+        }
+      }
+    },
+    "ReorderTrains" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reorder Trains"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列車の順序の変更"
           }
         }
       }

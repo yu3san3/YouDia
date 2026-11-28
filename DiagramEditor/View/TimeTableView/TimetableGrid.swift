@@ -103,16 +103,6 @@ struct TimetableGrid: Sendable {
         )
     }
 
-    func firstCell(of trainID: Train.ID) -> TimetableCell? {
-        guard let timeRow = timeRows.first else { return nil }
-
-        return .init(
-            trainID: trainID,
-            stationID: timeRow.stationID,
-            kind: timeRow.kind
-        )
-    }
-
     static func text(
         of stationTime: StationTime?,
         kind: StationTime.TimeKind

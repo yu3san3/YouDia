@@ -22,6 +22,7 @@ struct TopView: View {
     @State private var diagramViewState = DiagramViewState()
     @State private var editorSelection = EditorSelection()
     @State private var isInspectorPresented = false
+    @State private var isRemarkFocusRequested = false
     @State private var isStationTimeCopyPresented = false
 
     private var isDiagramShown: Bool {
@@ -93,13 +94,18 @@ struct TopView: View {
                 onOpenTrain: showTimetable,
                 onOpenTrainProperties: {
                     isInspectorPresented = true
+                },
+                onEditTrainRemark: {
+                    isInspectorPresented = true
+                    isRemarkFocusRequested = true
                 }
             )
             .inspector(isPresented: $isInspectorPresented) {
                 TrainInspectorView(
                     trains: selectedTrains,
                     trainTypes: document.route.trainTypes,
-                    actions: timetableEditingActions
+                    actions: timetableEditingActions,
+                    isRemarkFocusRequested: $isRemarkFocusRequested
                 )
                 .inspectorColumnWidth(min: 240, ideal: 280)
             }
@@ -187,6 +193,7 @@ struct TopView: View {
         let actions: TimetableEditingActions?
         let onOpenTrain: () -> Void
         let onOpenTrainProperties: () -> Void
+        let onEditTrainRemark: () -> Void
 
         var body: some View {
             switch sidebarSelection {
@@ -207,7 +214,8 @@ struct TopView: View {
                         selection: editorSelection,
                         actions: actions,
                         onOpenTrain: onOpenTrain,
-                        onOpenTrainProperties: onOpenTrainProperties
+                        onOpenTrainProperties: onOpenTrainProperties,
+                        onEditTrainRemark: onEditTrainRemark
                     )
                 } else {
                     NoSelectionView()
