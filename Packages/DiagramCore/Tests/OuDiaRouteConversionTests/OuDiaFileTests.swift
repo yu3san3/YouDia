@@ -39,6 +39,22 @@ struct OuDiaFileTests {
         #expect(result == data)
     }
 
+    @Test("OuDia の『列車を挿入』で足した空の列車を含むファイルを編集せずに書き出した場合、元のファイルとバイト単位で一致する")
+    func roundTripBlankTrain() throws {
+        let text = try Self.text(of: Self.fixtureData(named: "version101"))
+        let blankTrainText = text.replacingOccurrences(
+            of: "Kudari.\r\nRessya.\r\n",
+            with: "Kudari.\r\nRessya.\r\n.\r\nRessya.\r\n"
+        )
+        try #require(blankTrainText != text)
+        let data = try #require(blankTrainText.data(using: .shiftJIS))
+        let (route, file) = try OuDiaFile.read(data)
+
+        let result = try file.data(writing: route)
+
+        #expect(result == data)
+    }
+
     @Test("ファイルの既定の駅間幅が 300 の場合、読み込んだ値が 5 分になり、7 分に変えて書き出す値が 420 になる")
     func writeEditedDefaultStationSpacing() throws {
         let sourceText = try Self.text(of: Self.fixtureData(named: "version101"))
