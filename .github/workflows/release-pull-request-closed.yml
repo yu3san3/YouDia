@@ -1,0 +1,104 @@
+# GITHUB_TOKEN で PR を作るため、リポジトリの Settings > Actions > General で "Allow GitHub Actions to create and approve pull requests" を有効にしておく必要がある。
+name: Release pull request closed
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  RELEASE_BRANCH: ${{ github.head_ref }}
+
+jobs:
+  sync-develop-with-main:
+    if: >-
+      github.event.pull_request.merged
+      && startsWith(github.head_ref, 'release/')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      RELEASE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Read version from branch name
+        run: |
+          version="${RELEASE_BRANCH#release/}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::ブランチ名 $RELEASE_BRANCH からバージョンを読めない"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Warn if the published release does not match the merged commit
+        run: |
+          tag_commit_sha="$(gh api "repos/$GH_REPO/commits/v$VERSION" --jq '.sha' 2> /dev/null || true)"
+          if [[ -z "$tag_commit_sha" ]]; then
+            echo "::warning::v$VERSION のタグを確認できない。未公開なら Releases の下書きを公開する"
+          elif [[ "$tag_commit_sha" != "$RELEASE_HEAD_SHA" ]]; then
+            echo "::warning::公開した v$VERSION は $tag_commit_sha からビルドしたもので、マージした $RELEASE_HEAD_SHA と異なる。dmg に最後の変更が入っていない"
+          fi
+
+      - name: Merge main into develop through pull request
+        run: |
+          pull_request_url="$(gh pr list --base develop --head main --state open --json url --jq '.[0].url // empty')"
+          if [[ -z "$pull_request_url" ]]; then
+            pull_request_url="$(gh pr create \
+              --base develop \
+              --head main \
+              --title "Merge main into develop after $RELEASE_BRANCH" \
+              --body "リリース後に main を develop へ戻す。マージしないと、次のリリースが同じビルド番号を使う。")"
+          fi
+          if ! gh pr merge "$pull_request_url" --merge; then
+            echo "::error::main を develop へ自動でマージできなかった。$pull_request_url を手動でマージする"
+            exit 1
+          fi
+
+      - name: Delete release branch
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/heads/$RELEASE_BRANCH" > /dev/null 2>&1; then
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$RELEASE_BRANCH"
+          fi
+
+  clean-up-cancelled-release:
+    if: >-
+      !github.event.pull_request.merged
+      && startsWith(github.head_ref, 'release/')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # 走っている下書きのビルドを取り消す。後片付けの後にビルドが終わると、下書きが残るため
+    concurrency:
+      group: draft-release-${{ github.head_ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Read version from branch name
+        run: |
+          version="${RELEASE_BRANCH#release/}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::ブランチ名 $RELEASE_BRANCH からバージョンを読めない"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Delete draft releases and release branch
+        run: |
+          draft_ids="$(gh api "repos/$GH_REPO/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")"
+          for draft_id in $draft_ids; do
+            gh api -X DELETE "repos/$GH_REPO/releases/$draft_id"
+          done
+
+          if gh api "repos/$GH_REPO/git/ref/heads/$RELEASE_BRANCH" > /dev/null 2>&1; then
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$RELEASE_BRANCH"
+          fi
+
+      - name: Warn if the release is already published
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "::warning::v$VERSION は公開済み。リリースを取り下げるなら、Releases のリリースとタグを手で消す"
+          fi
