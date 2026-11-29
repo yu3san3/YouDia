@@ -37,7 +37,7 @@ jobs:
         この dmg は Apple の公証を受けていません。初回は次のどちらかの手順で起動を許可してください。
 
         - アプリを開こうとして警告が出たら、システム設定 > プライバシーとセキュリティ の「このまま開く」を押す
-        - ターミナルで `xattr -dr com.apple.quarantine /Applications/DiagramEditor.app` を実行する
+        - ターミナルで `xattr -dr com.apple.quarantine /Applications/YouDia.app` を実行する
     steps:
       - name: Read version from branch name
         run: |
