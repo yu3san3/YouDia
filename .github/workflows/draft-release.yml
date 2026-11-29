@@ -34,10 +34,9 @@ jobs:
       # 開発に使う Xcode と揃える。イメージの既定は 27.1 である
       XCODE_PATH: /Applications/Xcode_27.2.app
       RELEASE_NOTES: |
-        この dmg は Apple の公証を受けていません。初回は次のどちらかの手順で起動を許可してください。
+        この dmg は Apple による公証を受けていません。そのため、初回起動時には以下の手順でアプリの起動を許可してください。
 
-        - アプリを開こうとして警告が出たら、システム設定 > プライバシーとセキュリティ の「このまま開く」を押す
-        - ターミナルで `xattr -dr com.apple.quarantine /Applications/YouDia.app` を実行する
+        - アプリを開こうとして警告が出たら、システム設定 > プライバシーとセキュリティ の「このまま開く」を押す。
     steps:
       - name: Read version from branch name
         run: |
