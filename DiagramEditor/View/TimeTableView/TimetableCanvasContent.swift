@@ -13,6 +13,8 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let fontSize: CGFloat = 11
         static let textPadding: CGFloat = 3
         static let borderWidth: CGFloat = 0.5
+        static let boundaryLineWidth: CGFloat = 1.5
+        static let boundaryLineColor = Color.secondary.opacity(0.7)
         static let minimumContrastRatio: Float = 4.5
         static let borderColor = Color.secondary.opacity(0.35)
         static let selectedColumnColor = Color.accentColor.opacity(0.12)
@@ -322,15 +324,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         let labelColor = Color.secondary.resolve(in: environment).cgColor
 
         var stationRects: [CGRect] = []
-        var rowY: CGFloat = 0
-        for stationRow in grid.stationRows {
-            let stationRect = CGRect(
-                x: 0,
-                y: rowY,
-                width: Const.stationColumnWidth,
-                height: CGFloat(stationRow.timeKinds.count) * Const.rowHeight
-            )
-            rowY = stationRect.maxY
+        for (stationRow, stationRect) in zip(grid.stationRows, stationRowRects()) {
             guard stationRect.intersects(visibleRect) else { continue }
 
             let textRect = stationRect.insetBy(dx: Const.textPadding, dy: 0)
@@ -387,6 +381,12 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
         strokeBorders(
             of: stationRects,
+            environment: environment,
+            context: context
+        )
+        strokeBoundaryLines(
+            from: 0,
+            to: Const.stationColumnWidth,
             environment: environment,
             context: context
         )
@@ -468,6 +468,48 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             environment: environment,
             context: context
         )
+        strokeBoundaryLines(
+            from: visibleRect.minX,
+            to: min(visibleRect.maxX, bodySize.width),
+            environment: environment,
+            context: context
+        )
+    }
+
+    private func stationRowRects() -> [CGRect] {
+        var rowY: CGFloat = 0
+        return grid.stationRows.map { stationRow in
+            let rect = CGRect(
+                x: 0,
+                y: rowY,
+                width: Const.stationColumnWidth,
+                height: CGFloat(stationRow.timeKinds.count) * Const.rowHeight
+            )
+            rowY = rect.maxY
+            return rect
+        }
+    }
+
+    private func strokeBoundaryLines(
+        from minX: CGFloat,
+        to maxX: CGFloat,
+        environment: EnvironmentValues,
+        context: CGContext
+    ) {
+        var segments: [CGPoint] = []
+        for (stationRow, stationRect) in zip(grid.stationRows, stationRowRects()) {
+            guard stationRow.hasBoundaryLineBelow else { continue }
+
+            segments += [
+                CGPoint(x: minX, y: stationRect.maxY),
+                CGPoint(x: maxX, y: stationRect.maxY),
+            ]
+        }
+        guard !segments.isEmpty else { return }
+
+        context.setStrokeColor(Const.boundaryLineColor.resolve(in: environment).cgColor)
+        context.setLineWidth(Const.boundaryLineWidth)
+        context.strokeLineSegments(between: segments)
     }
 
     private func drawDropIndicator(

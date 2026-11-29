@@ -12,11 +12,19 @@ struct TimetableGrid: Sendable {
         direction: TrainDirection
     ) {
         let orderedStations = Route.stations(stations, inOrderOf: direction)
-        let stationRows = orderedStations.map { station in
-            StationRow(
+        let stationRows = orderedStations.indices.map { index in
+            let station = orderedStations[index]
+            let nextIndex = index + 1
+            let nextStation =
+                orderedStations.indices.contains(nextIndex) ? orderedStations[nextIndex] : nil
+            let stationWithBoundaryLine = direction == .down ? station : nextStation
+            let hasBoundaryLineBelow =
+                nextStation != nil && stationWithBoundaryLine?.hasBoundaryLine == true
+            return StationRow(
                 stationID: station.id,
                 name: station.name,
-                timeKinds: station.timeFormat.timeKinds(for: direction)
+                timeKinds: station.timeFormat.timeKinds(for: direction),
+                hasBoundaryLineBelow: hasBoundaryLineBelow
             )
         }
         let timeRows = stationRows.flatMap { stationRow in
@@ -42,15 +50,28 @@ struct TimetableGrid: Sendable {
                     .joined(separator: " "),
                 times: timeRows.map { timeRow in
                     let stationTime = train.stationTimes[timeRow.stationID]
+                    let isTimeOmitted = stationTime?.time(of: timeRow.kind) == nil
                     let isArrivalAtOrigin =
                         timeRow.kind == .arrival && timeRow.stationID == originStationID
                     let isDepartureFromTerminal =
                         timeRow.kind == .departure && timeRow.stationID == terminalStationID
-                    let isStopWithoutTime =
-                        stationTime?.handling == .stop
-                        && stationTime?.time(of: timeRow.kind) == nil
+                    let isStopWithoutTime = stationTime?.handling == .stop && isTimeOmitted
                     let isOutsideRun =
                         (isArrivalAtOrigin || isDepartureFromTerminal) && isStopWithoutTime
+                    let facesNotGoThrough = Self.facesNotGoThrough(
+                        timeRow,
+                        of: train,
+                        orderedStationIDs: orderedStationIDs
+                    )
+                    let hasStationTime = stationTime != nil
+                    let showsNotGoThrough =
+                        hasStationTime
+                        && facesNotGoThrough
+                        && isTimeOmitted
+                        && !isOutsideRun
+                    if showsNotGoThrough {
+                        return Self.notGoThroughText
+                    }
                     return Self.text(
                         of: isOutsideRun ? nil : stationTime,
                         kind: timeRow.kind
@@ -116,8 +137,29 @@ struct TimetableGrid: Sendable {
         switch stationTime.handling {
         case .stop: return "⚪︎"
         case .pass: return "ﾚ"
-        case .notGoThrough: return "||"
+        case .notGoThrough: return notGoThroughText
         }
+    }
+
+    private static let notGoThroughText = "||"
+
+    private static func facesNotGoThrough(
+        _ timeRow: TimeRow,
+        of train: Train,
+        orderedStationIDs: [Station.ID]
+    ) -> Bool {
+        let stationIndex = orderedStationIDs.firstIndex(of: timeRow.stationID)
+        guard let stationIndex else { return false }
+
+        let neighborIndex =
+            switch timeRow.kind {
+            case .arrival: stationIndex - 1
+            case .departure: stationIndex + 1
+            }
+        guard orderedStationIDs.indices.contains(neighborIndex) else { return false }
+
+        let neighborStationID = orderedStationIDs[neighborIndex]
+        return train.stationTimes[neighborStationID]?.handling == .notGoThrough
     }
 }
 
@@ -133,6 +175,7 @@ extension TimetableGrid {
         let stationID: Station.ID
         let name: String
         let timeKinds: [StationTime.TimeKind]
+        let hasBoundaryLineBelow: Bool
     }
 
     enum CellMove {

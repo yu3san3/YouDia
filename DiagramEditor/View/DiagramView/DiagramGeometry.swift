@@ -7,6 +7,7 @@ import SwiftUI
 /// x 座標は 0 時からの経過分、y 座標は起点駅からの距離 (最短の走行時間) を表す。
 struct DiagramGeometry: Sendable {
     static let minutesPerDay: CGFloat = 1440
+    private static let secondsPerMinute: CGFloat = 60
 
     let stations: [StationMark]
     let trainPaths: [TrainPath]
@@ -30,12 +31,14 @@ struct DiagramGeometry: Sendable {
             uniqueKeysWithValues: trainTypes.enumerated().map { ($1.id, $0) }
         )
 
-        self.stations = zip(stations, distances).map { station, distance in
-            .init(
+        self.stations = zip(stations.indices, distances).map { index, distance in
+            let station = stations[index]
+            return .init(
                 id: station.id,
                 name: station.name,
                 isMajor: station.scale == .major,
-                distance: distance
+                distance: distance,
+                isLabelBelowLine: index > 0 && stations[index - 1].hasBoundaryLine
             )
         }
         self.trainPaths = trains.map { train in
@@ -63,6 +66,10 @@ struct DiagramGeometry: Sendable {
             spacing: input.spacing ?? StationSpacing(route: input.route)
         )
     }
+
+    static func minute(of time: TrainTime) -> CGFloat {
+        CGFloat(time.secondsSinceMidnight) / secondsPerMinute
+    }
 }
 
 extension DiagramGeometry {
@@ -78,6 +85,7 @@ extension DiagramGeometry {
         let name: String
         let isMajor: Bool
         let distance: CGFloat
+        let isLabelBelowLine: Bool
     }
 
     struct TrainPath: Sendable {
@@ -99,22 +107,11 @@ extension DiagramGeometry {
             distanceByStationID: [Station.ID: CGFloat],
             typeIndex: Int
         ) {
-            let visits = orderedStations.compactMap { station -> Visit? in
-                guard
-                    let distance = distanceByStationID[station.id],
-                    let stationTime = train.stationTimes[station.id]
-                else { return nil }
-
-                return .init(
-                    stationID: station.id,
-                    distance: distance,
-                    stationTime: stationTime,
-                    kindsInTimetable: station.timeFormat.timeKinds(for: train.direction)
-                )
-            }
-            let points = visits.flatMap { visit in
-                visit.minutes.map { CGPoint(x: $0, y: visit.distance) }
-            }
+            let visitGroups = Self.continuousVisitGroups(
+                of: train,
+                orderedStations: orderedStations,
+                distanceByStationID: distanceByStationID
+            )
             let tripNumber = train.suffixNumber.isEmpty ? "" : "\(train.suffixNumber)号"
 
             id = train.id
@@ -123,16 +120,130 @@ extension DiagramGeometry {
             label = [train.number, train.name, tripNumber]
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
-            self.visits = visits
-            polylines = Self.splitAtMidnight(points)
-            stopMarks =
-                visits
-                .dropFirst()
-                .dropLast()
-                .filter { $0.isStop && Set($0.minutes).count == 1 }
-                .compactMap { visit in
-                    visit.minutes.first.map { CGPoint(x: $0, y: visit.distance) }
+            visits = visitGroups.flatMap(\.self)
+            polylines = visitGroups.flatMap { visitGroup in
+                let points = visitGroup.flatMap { visit in
+                    visit.minutes.map { CGPoint(x: $0, y: visit.distance) }
                 }
+                return Self.splitAtMidnight(points)
+            }
+            stopMarks = visitGroups.flatMap { visitGroup in
+                visitGroup
+                    .dropFirst()
+                    .dropLast()
+                    .filter {
+                        $0.isStop
+                            && !$0.isTimeEstimated
+                            && Set($0.minutes).count == 1
+                    }
+                    .compactMap { visit in
+                        visit.minutes.first.map { CGPoint(x: $0, y: visit.distance) }
+                    }
+            }
+        }
+
+        private static func continuousVisitGroups(
+            of train: Train,
+            orderedStations: [Station],
+            distanceByStationID: [Station.ID: CGFloat]
+        ) -> [[Visit]] {
+            let estimatedMinutes = estimatedMinutesOfTimelessStations(
+                of: train,
+                orderedStations: orderedStations,
+                distanceByStationID: distanceByStationID
+            )
+            var visitGroups: [[Visit]] = [[]]
+            for station in orderedStations {
+                guard
+                    let stationTime = train.stationTimes[station.id],
+                    stationTime.handling != .notGoThrough
+                else {
+                    visitGroups.append([])
+                    continue
+                }
+
+                let visit = distanceByStationID[station.id].flatMap { distance in
+                    Visit(
+                        stationID: station.id,
+                        distance: distance,
+                        stationTime: stationTime,
+                        estimatedMinute: estimatedMinutes[station.id],
+                        kindsInTimetable: station.timeFormat.timeKinds(for: train.direction)
+                    )
+                }
+                guard let visit else { continue }
+
+                visitGroups[visitGroups.count - 1].append(visit)
+            }
+            return visitGroups.filter { !$0.isEmpty }
+        }
+
+        private static func estimatedMinutesOfTimelessStations(
+            of train: Train,
+            orderedStations: [Station],
+            distanceByStationID: [Station.ID: CGFloat]
+        ) -> [Station.ID: CGFloat] {
+            var estimatedMinutes: [Station.ID: CGFloat] = [:]
+            var previousTimedStation: (minute: CGFloat, traveledDistance: CGFloat)?
+            var timelessStations: [(id: Station.ID, traveledDistance: CGFloat)] = []
+            var traveledDistance: CGFloat = 0
+            var previousDistance: CGFloat?
+            var previousStationName: String?
+            var isAfterNotGoThrough = false
+            for station in orderedStations {
+                guard let stationTime = train.stationTimes[station.id] else {
+                    previousTimedStation = nil
+                    timelessStations = []
+                    previousDistance = nil
+                    previousStationName = nil
+                    isAfterNotGoThrough = false
+                    continue
+                }
+                if stationTime.handling == .notGoThrough {
+                    isAfterNotGoThrough = true
+                    continue
+                }
+                guard let distance = distanceByStationID[station.id] else { continue }
+
+                let isSameJunction = isAfterNotGoThrough && station.name == previousStationName
+                if let previousDistance, !isSameJunction {
+                    traveledDistance += abs(distance - previousDistance)
+                }
+                previousDistance = distance
+                previousStationName = station.name
+                isAfterNotGoThrough = false
+
+                let minutes = [stationTime.arrival, stationTime.departure]
+                    .compactMap { $0 }
+                    .map { DiagramGeometry.minute(of: $0) }
+                guard
+                    let firstMinute = minutes.first,
+                    let lastMinute = minutes.last
+                else {
+                    timelessStations.append((station.id, traveledDistance))
+                    continue
+                }
+
+                if let previousTimedStation {
+                    let crossesMidnight = firstMinute < previousTimedStation.minute
+                    let endMinute = crossesMidnight ? firstMinute + minutesPerDay : firstMinute
+                    let length = traveledDistance - previousTimedStation.traveledDistance
+                    for timelessStation in timelessStations {
+                        let progress =
+                            timelessStation.traveledDistance - previousTimedStation.traveledDistance
+                        let ratio = length > 0 ? progress / length : 0
+                        let minute =
+                            previousTimedStation.minute
+                            + (endMinute - previousTimedStation.minute) * ratio
+                        estimatedMinutes[timelessStation.id] = minute.truncatingRemainder(
+                            dividingBy: minutesPerDay
+                        )
+                    }
+                }
+                timelessStations = []
+                previousTimedStation = (lastMinute, traveledDistance)
+            }
+            return estimatedMinutes
         }
 
         static func splitAtMidnight(_ points: [CGPoint]) -> [Polyline] {
@@ -159,45 +270,54 @@ extension DiagramGeometry {
         let stationID: Station.ID
         let distance: CGFloat
         let isStop: Bool
+        let isTimeEstimated: Bool
         let times: [Time]
 
         var minutes: [CGFloat] { times.map(\.minute) }
 
         /// ダイヤグラム上で選べる時刻
-        var selectableTimes: [Time] { times.filter(\.hasTimetableRow) }
+        var selectableTimes: [Time] { times.filter(\.isSelectable) }
 
         init?(
             stationID: Station.ID,
             distance: CGFloat,
             stationTime: StationTime,
+            estimatedMinute: CGFloat?,
             kindsInTimetable: [StationTime.TimeKind]
         ) {
-            let times = [StationTime.TimeKind.arrival, .departure].compactMap { kind in
+            let recordedTimes = [StationTime.TimeKind.arrival, .departure].compactMap { kind in
                 stationTime.time(of: kind).map { time in
                     Time(
                         kind: kind,
-                        minute: CGFloat(time.secondsSinceMidnight) / 60,
-                        hasTimetableRow: kindsInTimetable.contains(kind)
+                        minute: DiagramGeometry.minute(of: time),
+                        isSelectable: kindsInTimetable.contains(kind)
                     )
                 }
             }
-            let isRunning = stationTime.handling != .notGoThrough
-            guard
-                isRunning,
-                !times.isEmpty
-            else { return nil }
+            let estimatedTimes = estimatedMinute.map { minute in
+                [
+                    Time(
+                        kind: .departure,
+                        minute: minute,
+                        isSelectable: false
+                    )
+                ]
+            }
+            let times = recordedTimes.isEmpty ? estimatedTimes ?? [] : recordedTimes
+            guard !times.isEmpty else { return nil }
 
             self.stationID = stationID
             self.distance = distance
             self.isStop = stationTime.handling == .stop
+            self.isTimeEstimated = recordedTimes.isEmpty
             self.times = times
         }
 
         struct Time: Sendable {
             let kind: StationTime.TimeKind
             let minute: CGFloat
-            /// 時刻表に行がなく編集できない時刻は、線を引くのにだけ使う。
-            let hasTimetableRow: Bool
+            /// false の時刻は、線を引くのにだけ使う。
+            let isSelectable: Bool
         }
     }
 
