@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "EBD863D1293B6E97002D835D"
-               BuildableName = "DiagramEditor.app"
+               BuildableName = "YouDia.app"
                BlueprintName = "DiagramEditor"
                ReferencedContainer = "container:DiagramEditor.xcodeproj">
             </BuildableReference>
@@ -57,7 +57,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EBD863D1293B6E97002D835D"
-            BuildableName = "DiagramEditor.app"
+            BuildableName = "YouDia.app"
             BlueprintName = "DiagramEditor"
             ReferencedContainer = "container:DiagramEditor.xcodeproj">
          </BuildableReference>
@@ -74,7 +74,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EBD863D1293B6E97002D835D"
-            BuildableName = "DiagramEditor.app"
+            BuildableName = "YouDia.app"
             BlueprintName = "DiagramEditor"
             ReferencedContainer = "container:DiagramEditor.xcodeproj">
          </BuildableReference>

@@ -3,7 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-app_name="DiagramEditor"
+project_name="DiagramEditor"
+app_name="YouDia"
 
 output_dir="${1:?usage: $0 <output-dir> <expected-version>}"
 expected_version="${2:?usage: $0 <output-dir> <expected-version>}"
@@ -16,10 +17,10 @@ fi
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 
-archive_path="$work_dir/$app_name.xcarchive"
+archive_path="$work_dir/$project_name.xcarchive"
 xcodebuild archive \
-    -project "$app_name.xcodeproj" \
-    -scheme "$app_name" \
+    -project "$project_name.xcodeproj" \
+    -scheme "$project_name" \
     -configuration Release \
     -destination 'generic/platform=macOS' \
     -archivePath "$archive_path" \
