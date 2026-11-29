@@ -94,13 +94,13 @@ jobs:
             --head "$RELEASE_BRANCH" \
             --title "Release v$VERSION" \
             --body "$(cat <<EOF
-          GitHub Actions が、公証していない dmg を添付した v$VERSION の下書きのリリースを作る。このブランチへ push すると、下書きを作り直す。push しても作り直さないときは、main とのコンフリクトを解消する。
+          GitHub Actions が、v$VERSION の下書きのリリースを作りました。このブランチへ push すると、下書きを作り直せます。
 
-          1. Releases の下書きで dmg とリリースノートを確認する。このブランチへ push したときは、下書きの作り直しが終わるのを待つ
-          2. 下書きで「Publish release」を押す。dmg をビルドしたコミットに v$VERSION のタグが付く
-          3. この PR をマージする。GitHub Actions が main を develop へ戻す
+          1. Releases の下書きで dmg とリリースノートを確認してください。
+          2. 下書きで「Publish release」を押してください。dmg をビルドしたコミットに v$VERSION のタグが付きます。
+          3. この PR をマージしてください。GitHub Actions が main を develop へ取り込みます。
 
-          リリースを中止するときは、マージせずにこの PR を閉じる。GitHub Actions が下書きと release ブランチを消す。
+          リリースを中止するときは、マージせずにこの PR を閉じてください。GitHub Actions が下書きと release ブランチを消します。
           EOF
           )"
 
