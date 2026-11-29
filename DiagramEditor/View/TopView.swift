@@ -5,112 +5,347 @@
 //  Created by 丹羽雄一朗 on 2022/12/03.
 //
 
+import DiagramCore
 import SwiftUI
-import OuDiaKit
 
 struct TopView: View {
     @Environment(\.document) private var document
+    @Environment(\.isDocumentEditable) private var isDocumentEditable
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.trainClipboard) private var clipboard
+    @Environment(\.self) private var environment
+    @AppStorage(AppStorageKey.pasteShiftMinutes) private var pasteShiftMinutes = 0
 
-    @State private var viewStatus: SidebarView.ViewStatus = .none
+    @State private var sidebarSelection: SidebarSelection?
+    @State private var layout = EditorLayout.splitVertically
+    @State private var timetableDirection = TrainDirection.down
+    @State private var diagramViewState = DiagramViewState()
+    @State private var editorSelection = EditorSelection()
+    @State private var isInspectorPresented = false
+    @State private var isRemarkFocusRequested = false
+    @State private var isStationTimeCopyPresented = false
+    @State private var editingError: (any Error)?
 
-    private let diagramViewState = DiagramViewState()
+    private var isDiagramShown: Bool {
+        selectedTimetableID != nil && layout.showsDiagram
+    }
+
+    private var isTimetableShown: Bool {
+        selectedTimetableID != nil && layout.showsTimetable
+    }
+
+    private var selectedTimetableID: Timetable.ID? {
+        guard case let .timetable(timetableID) = sidebarSelection else { return nil }
+
+        return document.route.timetable(with: timetableID)?.id
+    }
+
+    private var selectedTrains: [Train] {
+        guard let selectedTimetableID else { return [] }
+
+        let trains = document.route.timetable(with: selectedTimetableID)?.allTrains ?? []
+        return trains.filter { editorSelection.trainIDs.contains($0.id) }
+    }
+
+    private var printingActions: PrintingActions? {
+        guard let selectedTimetableID else { return nil }
+
+        return .init(
+            route: document.route,
+            timetableID: selectedTimetableID,
+            direction: timetableDirection,
+            diagramViewState: diagramViewState,
+            environment: environment
+        )
+    }
+
+    private var timetableEditingActions: TimetableEditingActions? {
+        guard
+            isDocumentEditable,
+            let selectedTimetableID
+        else { return nil }
+
+        return .init(
+            document: document,
+            undoManager: undoManager,
+            timetableID: selectedTimetableID,
+            direction: timetableDirection,
+            selection: editorSelection,
+            clipboard: clipboard,
+            pasteShiftMinutes: pasteShiftMinutes,
+            onRequestStationTimeCopy: {
+                isStationTimeCopyPresented = true
+            },
+            onEditingFailure: { error in
+                editingError = error
+            }
+        )
+    }
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(viewStatus: $viewStatus)
+            SidebarView(
+                route: document.route,
+                selection: $sidebarSelection
+            )
+            .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
-            switch viewStatus {
-            case .none:
-                VStack {
-                    Text("NoItemsSelected")
-
-                    Text("NoItemsSelectedSubMessage")
-                        .font(.caption)
+            DetailView(
+                route: document.route,
+                sidebarSelection: sidebarSelection,
+                selectedTimetableID: selectedTimetableID,
+                layout: layout,
+                timetableDirection: timetableDirection,
+                diagramViewState: diagramViewState,
+                editorSelection: editorSelection,
+                actions: timetableEditingActions,
+                onOpenTrain: showTimetable,
+                onOpenTrainProperties: {
+                    isInspectorPresented = true
+                },
+                onEditTrainRemark: {
+                    isInspectorPresented = true
+                    isRemarkFocusRequested = true
                 }
-            case .station:
-                Text("駅ビュー")
-            case .trainType:
-                Text("列車種別ビュー")
-            case let .downTimetable(trains):
-                TimeTableView(
-                    trains: trains,
-                    direction: .down
+            )
+            .inspector(isPresented: $isInspectorPresented) {
+                TrainInspectorView(
+                    trains: selectedTrains,
+                    trainTypes: document.route.trainTypes,
+                    actions: timetableEditingActions,
+                    isRemarkFocusRequested: $isRemarkFocusRequested
                 )
-                .padding(3)
-            case let .upTimetable(trains):
-                TimeTableView(
-                    trains: trains,
-                    direction: .up
-                )
-                .padding(3)
-            case let .diagram(timetable):
-                DiagramView(
-                    timetable: timetable,
-                    diagramViewState: diagramViewState
-                )
-                .padding(3)
+                .inspectorColumnWidth(min: 240, ideal: 280)
+            }
+            .toolbar {
+                if selectedTimetableID != nil {
+                    TimetableToolbar(
+                        layout: $layout,
+                        timetableDirection: $timetableDirection,
+                        diagramViewState: diagramViewState
+                    )
+
+                    ToolbarSpacer(.fixed)
+
+                    ToolbarItem {
+                        Button {
+                            isInspectorPresented.toggle()
+                        } label: {
+                            Label("TrainProperties", systemImage: "sidebar.trailing")
+                        }
+                        .help("TrainPropertiesHelp")
+                        #if os(iOS)
+                            .keyboardShortcut("i", modifiers: .command)
+                        #endif
+                    }
+                }
             }
         }
-        .toolbar {
-            if case .diagram = viewStatus {
+        .onChange(of: editorSelection.trainIDs) {
+            showTimetableOfSelectedTrains()
+        }
+        .onChange(of: timetableDirection) {
+            guard layout == .timetable else { return }
+
+            let timetable = selectedTimetableID.flatMap(document.route.timetable(with:))
+            let trainIDs = Set((timetable?.trains(for: timetableDirection) ?? []).map(\.id))
+            editorSelection.selectTrains(editorSelection.trainIDs.intersection(trainIDs))
+        }
+        .focusedSceneValue(\.timetableEditingActions, timetableEditingActions)
+        .focusedSceneValue(\.printingActions, printingActions)
+        .focusedSceneValue(\.diagramViewState, isDiagramShown ? diagramViewState : nil)
+        .focusedSceneValue(\.editorLayout, selectedTimetableID != nil ? $layout : nil)
+        .focusedSceneValue(\.timetableDirection, isTimetableShown ? $timetableDirection : nil)
+        .focusedSceneValue(
+            \.isInspectorPresented,
+            selectedTimetableID != nil ? $isInspectorPresented : nil
+        )
+        .sheet(isPresented: $isStationTimeCopyPresented) {
+            if let timetableEditingActions {
+                StationTimeCopySheet(
+                    stations: document.route.stations,
+                    onCopy: timetableEditingActions.copyTimes
+                )
+            }
+        }
+        .alert(
+            "CannotEdit",
+            isPresented: .init(
+                get: { editingError != nil },
+                set: { if !$0 { editingError = nil } }
+            ),
+            presenting: editingError
+        ) { _ in
+            Button("OK") {}
+        } message: { error in
+            Text(error.localizedDescription)
+        }
+        .onChange(of: sidebarSelection) {
+            editorSelection.selectTrains([])
+        }
+        .onChange(of: document.route) {
+            let existingTrainIDs = Set(document.route.timetables.flatMap(\.allTrains).map(\.id))
+            editorSelection.removeMissingTrains(keeping: existingTrainIDs)
+        }
+        .onAppear {
+            if sidebarSelection == nil {
+                sidebarSelection = document.route.timetables.first.map { .timetable($0.id) }
+            }
+        }
+    }
+
+    private func showTimetable() {
+        if layout == .diagram {
+            layout = .splitVertically
+        }
+    }
+
+    private func showTimetableOfSelectedTrains() {
+        let directions = Set(selectedTrains.map(\.direction))
+        let isSingleDirection = directions.count == 1
+        let selectedDirection = directions.first
+        guard
+            isSingleDirection,
+            let selectedDirection,
+            selectedDirection != timetableDirection
+        else { return }
+
+        timetableDirection = selectedDirection
+    }
+
+    private struct DetailView: View {
+        let route: Route
+        let sidebarSelection: SidebarSelection?
+        let selectedTimetableID: Timetable.ID?
+        let layout: EditorLayout
+        let timetableDirection: TrainDirection
+        let diagramViewState: DiagramViewState
+        let editorSelection: EditorSelection
+        let actions: TimetableEditingActions?
+        let onOpenTrain: () -> Void
+        let onOpenTrainProperties: () -> Void
+        let onEditTrainRemark: () -> Void
+
+        var body: some View {
+            switch sidebarSelection {
+            case .routeInfo:
+                RouteInfoView(route: route)
+            case .stations:
+                StationListView(stations: route.stations)
+            case .trainTypes:
+                TrainTypeListView(trainTypes: route.trainTypes)
+            case .timetable:
+                if let selectedTimetableID {
+                    TimetableWorkspaceView(
+                        route: route,
+                        timetableID: selectedTimetableID,
+                        layout: layout,
+                        direction: timetableDirection,
+                        diagramViewState: diagramViewState,
+                        selection: editorSelection,
+                        actions: actions,
+                        onOpenTrain: onOpenTrain,
+                        onOpenTrainProperties: onOpenTrainProperties,
+                        onEditTrainRemark: onEditTrainRemark
+                    )
+                } else {
+                    NoSelectionView()
+                }
+            case nil:
+                NoSelectionView()
+            }
+        }
+    }
+
+    private struct NoSelectionView: View {
+        var body: some View {
+            ContentUnavailableView(
+                "NoItemsSelected",
+                systemImage: "sidebar.left",
+                description: Text("NoItemsSelectedSubMessage")
+            )
+        }
+    }
+
+    private struct TimetableToolbar: ToolbarContent {
+        @Binding var layout: EditorLayout
+        @Binding var timetableDirection: TrainDirection
+
+        let diagramViewState: DiagramViewState
+
+        var body: some ToolbarContent {
+            ToolbarItem {
+                Picker("Layout", selection: $layout) {
+                    ForEach(EditorLayout.allCases, id: \.self) { option in
+                        Label(option.title, systemImage: option.systemImage)
+                            .help(option.title)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            if layout.showsTimetable {
+                ToolbarItem {
+                    Picker("Direction", selection: $timetableDirection) {
+                        Text("Down")
+                            .help("DownTimetable")
+                            .tag(TrainDirection.down)
+
+                        Text("Up")
+                            .help("UpTimetable")
+                            .tag(TrainDirection.up)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+
+            if layout.showsDiagram {
                 ToolbarItemGroup {
                     @Bindable var diagramViewState = diagramViewState
 
-                    Toggle(isOn: $diagramViewState.isShowUp) {
-                        Image(systemName: "arrow.up.right")
+                    Toggle(isOn: $diagramViewState.showsDownTrains) {
+                        Label("ShowDownTrains", systemImage: "arrow.down.right")
                     }
+                    .help("ShowDownTrains")
 
-                    Toggle(isOn: $diagramViewState.isShowDown) {
-                        Image(systemName: "arrow.down.right")
+                    Toggle(isOn: $diagramViewState.showsUpTrains) {
+                        Label("ShowUpTrains", systemImage: "arrow.up.right")
                     }
+                    .help("ShowUpTrains")
                 }
-                ToolbarItemGroup {
-                    let easeOutAnimation: Animation = .easeOut(duration: 0.3)
 
-                    Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.hScale *= 2
+                #if os(iOS)
+                    // iOS にはメニューバーがないため、拡大・縮小をツールバーに残す。
+                    ToolbarItemGroup {
+                        Button(action: diagramViewState.zoomInHorizontally) {
+                            Label(
+                                "IncreaseWidth",
+                                systemImage: "arrow.left.and.line.vertical.and.arrow.right"
+                            )
                         }
-                    } label: {
-                        Label(
-                            "IncreaseWidth",
-                            systemImage: "arrow.left.and.line.vertical.and.arrow.right"
-                        )
-                    }
 
-                    Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.hScale = max(1, diagramViewState.hScale / 2)
+                        Button(action: diagramViewState.zoomOutHorizontally) {
+                            Label(
+                                "DecreaseWidth",
+                                systemImage: "arrow.right.and.line.vertical.and.arrow.left"
+                            )
                         }
-                    } label: {
-                        Label(
-                            "DecreaseWidth",
-                            systemImage: "arrow.right.and.line.vertical.and.arrow.left"
-                        )
-                    }
 
-                    Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.vScale *= 2
+                        Button(action: diagramViewState.zoomInVertically) {
+                            Label(
+                                "IncreaseHeight",
+                                systemImage: "arrow.up.and.line.horizontal.and.arrow.down"
+                            )
                         }
-                    } label: {
-                        Label(
-                            "IncreaseHeight",
-                            systemImage: "arrow.up.and.line.horizontal.and.arrow.down"
-                        )
-                    }
 
-                    Button {
-                        withAnimation(easeOutAnimation) {
-                            diagramViewState.vScale = max(1, diagramViewState.vScale / 2)
+                        Button(action: diagramViewState.zoomOutVertically) {
+                            Label(
+                                "DecreaseHeight",
+                                systemImage: "arrow.down.and.line.horizontal.and.arrow.up"
+                            )
                         }
-                    } label: {
-                        Label(
-                            "DecreaseHeight",
-                            systemImage: "arrow.down.and.line.horizontal.and.arrow.up"
-                        )
                     }
-                }
+                #endif
             }
         }
     }

@@ -1,12 +1,7 @@
-import SwiftUICore
-
-private struct DocumentKey: EnvironmentKey {
-    static var defaultValue = DiagramDocument()
-}
+import SwiftUI
 
 extension EnvironmentValues {
-    var document: DiagramDocument {
-        get { self[DocumentKey.self] }
-        set { self[DocumentKey.self] = newValue }
-    }
+    @Entry var document = DiagramDocument()
+    @Entry var isDocumentEditable = false
+    @Entry var trainClipboard = TrainClipboard()
 }

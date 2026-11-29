@@ -7,9 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		EBF334A72A6913A20099EE4E /* DiagramEditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF334A62A6913A20099EE4E /* DiagramEditorTests.swift */; };
-		EF38A2A12D637130001A6C9B /* OuDiaKit in Frameworks */ = {isa = PBXBuildFile; productRef = EF38A2A02D637130001A6C9B /* OuDiaKit */; };
-		EF749DA62D70AE6E0053FFE2 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EF749DA52D70AE6E0053FFE2 /* Localizable.xcstrings */; };
+		EF6B00022EC0000000000001 /* DiagramCore in Frameworks */ = {isa = PBXBuildFile; productRef = EF6B00012EC0000000000001 /* DiagramCore */; };
+		EF6B00042EC0000000000001 /* OuDiaRouteConversion in Frameworks */ = {isa = PBXBuildFile; productRef = EF6B00032EC0000000000001 /* OuDiaRouteConversion */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,8 +24,6 @@
 /* Begin PBXFileReference section */
 		EBD863D2293B6E97002D835D /* DiagramEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiagramEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiagramEditorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		EBF334A62A6913A20099EE4E /* DiagramEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagramEditorTests.swift; sourceTree = "<group>"; };
-		EF749DA52D70AE6E0053FFE2 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -40,6 +37,7 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		EBF334A52A6913A20099EE4E /* DiagramEditorTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = DiagramEditorTests; sourceTree = "<group>"; };
 		EFA078312D7207EB00BF2420 /* DiagramEditor */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EFA078492D7207EB00BF2420 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = DiagramEditor; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -48,7 +46,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EF38A2A12D637130001A6C9B /* OuDiaKit in Frameworks */,
+				EF6B00022EC0000000000001 /* DiagramCore in Frameworks */,
+				EF6B00042EC0000000000001 /* OuDiaRouteConversion in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,7 +64,6 @@
 		EBD863C9293B6E97002D835D = {
 			isa = PBXGroup;
 			children = (
-				EF749DA52D70AE6E0053FFE2 /* Localizable.xcstrings */,
 				EFA078312D7207EB00BF2420 /* DiagramEditor */,
 				EBF334A52A6913A20099EE4E /* DiagramEditorTests */,
 				EBD863D3293B6E97002D835D /* Products */,
@@ -79,14 +77,6 @@
 				EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		EBF334A52A6913A20099EE4E /* DiagramEditorTests */ = {
-			isa = PBXGroup;
-			children = (
-				EBF334A62A6913A20099EE4E /* DiagramEditorTests.swift */,
-			);
-			path = DiagramEditorTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -108,6 +98,10 @@
 				EFA078312D7207EB00BF2420 /* DiagramEditor */,
 			);
 			name = DiagramEditor;
+			packageProductDependencies = (
+				EF6B00012EC0000000000001 /* DiagramCore */,
+				EF6B00032EC0000000000001 /* OuDiaRouteConversion */,
+			);
 			productName = DiagramEditor;
 			productReference = EBD863D2293B6E97002D835D /* DiagramEditor.app */;
 			productType = "com.apple.product-type.application";
@@ -125,6 +119,9 @@
 			dependencies = (
 				EBF334A92A6913A20099EE4E /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				EBF334A52A6913A20099EE4E /* DiagramEditorTests */,
+			);
 			name = DiagramEditorTests;
 			productName = DiagramEditorTests;
 			productReference = EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */;
@@ -138,7 +135,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 1430;
-				LastUpgradeCheck = 1500;
+				LastUpgradeCheck = 1620;
 				TargetAttributes = {
 					EBD863D1293B6E97002D835D = {
 						CreatedOnToolsVersion = 14.1;
@@ -160,7 +157,7 @@
 			);
 			mainGroup = EBD863C9293B6E97002D835D;
 			packageReferences = (
-				EF38A29F2D637130001A6C9B /* XCRemoteSwiftPackageReference "OuDiaKit" */,
+				EF6B00002EC0000000000001 /* XCLocalSwiftPackageReference "Packages/DiagramCore" */,
 			);
 			productRefGroup = EBD863D3293B6E97002D835D /* Products */;
 			projectDirPath = "";
@@ -177,7 +174,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EF749DA62D70AE6E0053FFE2 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -202,7 +198,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EBF334A72A6913A20099EE4E /* DiagramEditorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -221,6 +216,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -282,6 +278,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -339,7 +336,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiagramEditor/DiagramEditor.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"DiagramEditor/Preview Content\"";
 				DEVELOPMENT_TEAM = VXRZ4F779B;
@@ -360,17 +357,19 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				"INFOPLIST_KEY_UISupportsDocumentBrowser[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UISupportsDocumentBrowser[sdk=iphonesimulator*]" = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yu3san3.DiagramEditor;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = DiagramEditor;
+				PRODUCT_NAME = YouDia;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -382,7 +381,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiagramEditor/DiagramEditor.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"DiagramEditor/Preview Content\"";
 				DEVELOPMENT_TEAM = VXRZ4F779B;
@@ -403,17 +402,19 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				"INFOPLIST_KEY_UISupportsDocumentBrowser[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UISupportsDocumentBrowser[sdk=iphonesimulator*]" = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yu3san3.DiagramEditor;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = DiagramEditor;
+				PRODUCT_NAME = YouDia;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -427,17 +428,18 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = VXRZ4F779B;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yu3san3.DiagramEditorTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiagramEditor.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiagramEditor";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/YouDia.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/YouDia";
 			};
 			name = Debug;
 		};
@@ -450,17 +452,18 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = VXRZ4F779B;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yu3san3.DiagramEditorTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiagramEditor.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiagramEditor";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/YouDia.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/YouDia";
 			};
 			name = Release;
 		};
@@ -496,22 +499,21 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		EF38A29F2D637130001A6C9B /* XCRemoteSwiftPackageReference "OuDiaKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/yu3san3/OuDiaKit.git";
-			requirement = {
-				branch = develop;
-				kind = branch;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		EF6B00002EC0000000000001 /* XCLocalSwiftPackageReference "Packages/DiagramCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/DiagramCore;
 		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		EF38A2A02D637130001A6C9B /* OuDiaKit */ = {
+		EF6B00012EC0000000000001 /* DiagramCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = EF38A29F2D637130001A6C9B /* XCRemoteSwiftPackageReference "OuDiaKit" */;
-			productName = OuDiaKit;
+			productName = DiagramCore;
+		};
+		EF6B00032EC0000000000001 /* OuDiaRouteConversion */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OuDiaRouteConversion;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

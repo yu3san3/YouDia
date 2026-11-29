@@ -5,110 +5,51 @@
 //  Created by 丹羽雄一朗 on 2025/03/01.
 //
 
-import OuDiaKit
-import SwiftUICore
+import DiagramCore
+import SwiftUI
 
 @Observable
 final class DiagramViewState {
-    weak var document: DiagramDocument?
+    private static let zoomFactor: CGFloat = 2
 
-    var timetable: Timetable?
-    var vScale = 10
-    var hScale = 10
-    var isShowUp = false
-    var isShowDown = false
+    var scale = DiagramScale(
+        horizontal: 10,
+        vertical: 10
+    )
+    var showsUpTrains = true
+    var showsDownTrains = true
+    var showsTrainLabels = true
+    var isKeyboardFocused = false
 
-    var downDiagramEntries: [DiagramEntry] {
-        guard let timetable else { return [] }
-
-        return timetable.down.trains.map {
-            .init(
-                id: $0.id,
-                points: $0.diagramPoints(distancesBetweenStations: distancesBetweenStations),
-                color: document?.route.trainTypes[$0.typeIndex].diagramLineColor ?? .black
-            )
-        }
+    var shownDirections: Set<TrainDirection> {
+        let directions: [TrainDirection?] = [
+            showsDownTrains ? .down : nil,
+            showsUpTrains ? .up : nil,
+        ]
+        return Set(directions.compactMap { $0 })
     }
 
-    var upDiagramEntries: [DiagramEntry] {
-        guard let timetable else { return [] }
-
-        return timetable.up.trains.map {
-            .init(
-                id: $0.id,
-                points: $0.diagramPoints(distancesBetweenStations: distancesBetweenStations),
-                color: document?.route.trainTypes[$0.typeIndex].diagramLineColor ?? .black
-            )
-        }
+    var trainLabelVisibility: TrainLabelVisibility {
+        showsTrainLabels ? .allTrains : .emphasizedTrainsOnly
     }
 
-    var viewSize: CGSize {
-        CGSize(
-            width: CGFloat(Const.Diagram.oneDayMinutes * hScale),
-            height: CGFloat(totalDistance * vScale)
-        )
+    func zoomInHorizontally() {
+        scale = scale.scaled(horizontally: Self.zoomFactor)
     }
 
-    var distancesBetweenStations = [Int]()
-
-    private var totalDistance: Int {
-        distancesBetweenStations.reduce(0, +)
+    func zoomOutHorizontally() {
+        scale = scale.scaled(horizontally: 1 / Self.zoomFactor)
     }
 
-    func setup(
-        timetable: Timetable,
-        document: DiagramDocument
-    ) {
-        self.timetable = timetable
-        self.document = document
-
-        updateDistanceBetweenStations()
+    func zoomInVertically() {
+        scale = scale.scaled(vertically: Self.zoomFactor)
     }
 
-    func updateDistanceBetweenStations() {
-        guard let document else { return }
-
-        Task {
-            distancesBetweenStations = await RouteDistancesCalculator
-                .calculateDistancesBetweenStations(
-                    for: document.route.timetables
-                )
-        }
+    func zoomOutVertically() {
+        scale = scale.scaled(vertically: 1 / Self.zoomFactor)
     }
 }
 
-private extension Train {
-    /// ダイヤグラムで点を打つべき座標を得る。
-    ///
-    /// - Parameter distancesBetweenStations: 各駅間の最短走行距離の配列
-    /// - Returns: ダイヤグラムで点を打つべき座標の配列
-    func diagramPoints(distancesBetweenStations: [Int]) -> [CGPoint] {
-        let distanceFromBaseStation = RouteDistancesCalculator.convertToDistancesFromBaseStation(
-            from: distancesBetweenStations
-        )
-
-        return distanceFromBaseStation
-            .reversed(shouldReverse: direction == .up)
-            .zipLongest(schedule)
-            .compactMap { distance, scheduleEntry -> [CGPoint]? in
-                guard let distance else { fatalError("distanceは仕様上nilになってはならない。") }
-
-                guard
-                    scheduleEntry?.arrivalStatus == .pass || scheduleEntry?.arrivalStatus == .stop
-                else {
-                    return nil
-                }
-
-                let arrivalFromMidnight = scheduleEntry?.$arrival.minutesFromMidnight
-                let departureFromMidnight = scheduleEntry?.$departure.minutesFromMidnight
-
-                let points = [
-                    arrivalFromMidnight.map { CGPoint(x: $0, y: distance) },
-                    departureFromMidnight.map { CGPoint(x: $0, y: distance) },
-                ].compactMap { $0 }
-
-                return points.isEmpty ? nil : points
-            }
-            .flatMap { $0 }
-    }
+extension FocusedValues {
+    @Entry var diagramViewState: DiagramViewState?
 }

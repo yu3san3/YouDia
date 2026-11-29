@@ -1,0 +1,400 @@
+import DiagramCore
+import SwiftUI
+
+@MainActor
+struct TimetableEditingActions {
+    let document: DiagramDocument
+    let undoManager: UndoManager?
+    let timetableID: Timetable.ID
+    let direction: TrainDirection
+    let selection: EditorSelection
+    let clipboard: TrainClipboard
+    let pasteShiftMinutes: Int
+    var onRequestStationTimeCopy: (() -> Void)?
+    let onEditingFailure: (any Error) -> Void
+
+    var hasFocusedCell: Bool { selection.focusedCell != nil }
+
+    var hasSelectedTrains: Bool { !selection.trainIDs.isEmpty }
+
+    private var focusedStationID: Station.ID? { selection.focusedCell?.stationID }
+
+    private var directionTrains: [Train] {
+        document.route.timetable(with: timetableID)?.trains(for: direction) ?? []
+    }
+
+    private var indexAfterSelection: Int {
+        let trains = directionTrains
+        let lastSelectedIndex = trains.lastIndex { selection.trainIDs.contains($0.id) }
+        return lastSelectedIndex.map { $0 + 1 } ?? trains.count
+    }
+
+    func enterTime(
+        _ text: String,
+        at cell: TimetableCell
+    ) throws {
+        do {
+            try document.edit("EnterTime", undoManager: undoManager) { route in
+                try route.enterTime(
+                    text,
+                    ofTrain: cell.trainID,
+                    in: timetableID,
+                    at: cell.stationID,
+                    kind: cell.kind
+                )
+            }
+        } catch {
+            onEditingFailure(error)
+            throw error
+        }
+    }
+
+    func shiftTimes(
+        by minutes: Int,
+        scope: FocusedTimeShiftScope
+    ) {
+        guard let focusedStationID else { return }
+
+        let timeShiftScope: TimeShiftScope =
+            switch scope {
+            case .focusedStationOnly: .stationOnly(focusedStationID)
+            case .focusedStationAndLater: .stationAndLater(focusedStationID)
+            }
+        edit("ShiftTimes") { route in
+            for trainID in selection.trainIDs {
+                try route.shiftTimes(
+                    ofTrain: trainID,
+                    in: timetableID,
+                    by: minutes,
+                    scope: timeShiftScope
+                )
+            }
+        }
+    }
+
+    func shiftWholeTrainTimes(by minutes: Int) {
+        edit("ShiftTimes") { route in
+            for trainID in selection.trainIDs {
+                try route.shiftTimes(
+                    ofTrain: trainID,
+                    in: timetableID,
+                    by: minutes,
+                    scope: .wholeTrain
+                )
+            }
+        }
+    }
+
+    func setHandling(_ handling: StationHandling) {
+        guard let focusedStationID else { return }
+
+        edit("ChangeStationHandling") { route in
+            try route.setHandling(
+                handling,
+                ofTrains: selection.trainIDs,
+                in: timetableID,
+                at: focusedStationID
+            )
+        }
+    }
+
+    func togglePassAndStop() {
+        guard let focusedStationID else { return }
+
+        edit("ChangeStationHandling") { route in
+            try route.togglePassAndStop(
+                ofTrains: selection.trainIDs,
+                in: timetableID,
+                at: focusedStationID
+            )
+        }
+    }
+
+    func clearFocusedTime() {
+        guard let cell = selection.focusedCell else { return }
+
+        edit("ClearTime") { route in
+            try route.clearTime(
+                ofTrain: cell.trainID,
+                in: timetableID,
+                at: cell.stationID,
+                kind: cell.kind
+            )
+        }
+    }
+
+    func setOriginAtFocusedStation() {
+        guard let focusedStationID else { return }
+
+        edit("StartAtThisStation") { route in
+            try route.setOrigin(
+                ofTrains: selection.trainIDs,
+                in: timetableID,
+                at: focusedStationID
+            )
+        }
+    }
+
+    func setTerminalAtFocusedStation() {
+        guard let focusedStationID else { return }
+
+        edit("TerminateAtThisStation") { route in
+            try route.setTerminal(
+                ofTrains: selection.trainIDs,
+                in: timetableID,
+                at: focusedStationID
+            )
+        }
+    }
+
+    func insertStationTime() {
+        guard let cell = selection.focusedCell else { return }
+
+        edit("InsertStationTime") { route in
+            try route.insertStationTime(
+                ofTrain: cell.trainID,
+                in: timetableID,
+                at: cell.stationID
+            )
+        }
+    }
+
+    func deleteStationTime() {
+        guard let cell = selection.focusedCell else { return }
+
+        edit("DeleteStationTime") { route in
+            try route.deleteStationTime(
+                ofTrain: cell.trainID,
+                in: timetableID,
+                at: cell.stationID
+            )
+        }
+    }
+
+    /// 足した列車の先頭のセルにフォーカスする。
+    func insertNewTrain(_ position: TrainInsertionPosition = .afterSelection) {
+        let index = insertionIndex(of: position)
+
+        var newTrainID: Train.ID?
+        edit("InsertTrain") { route in
+            newTrainID = try route.insertNewTrain(
+                direction: direction,
+                at: index,
+                in: timetableID
+            )
+        }
+        guard let newTrainID else { return }
+
+        let firstCell = TimetableCell.first(
+            of: newTrainID,
+            stations: document.route.stations,
+            direction: direction
+        )
+        if let firstCell {
+            selection.focus(firstCell)
+        } else {
+            selection.selectTrain(newTrainID)
+        }
+    }
+
+    func removeSelectedTrains() {
+        edit("DeleteTrains") { route in
+            try route.removeTrains(
+                selection.trainIDs,
+                in: timetableID
+            )
+        }
+    }
+
+    func duplicateSelectedTrains() {
+        var duplicateIDs: Set<Train.ID> = []
+        edit("DuplicateTrains") { route in
+            duplicateIDs = try route.duplicateTrains(
+                selection.trainIDs,
+                in: timetableID
+            )
+        }
+        selection.selectTrains(duplicateIDs)
+    }
+
+    func moveSelectedTrains(toOffset destination: Int) {
+        edit("ReorderTrains") { route in
+            try route.moveTrains(
+                selection.trainIDs,
+                direction: direction,
+                toOffset: destination,
+                in: timetableID
+            )
+        }
+    }
+
+    func updateTrains(
+        _ trainIDs: Set<Train.ID>,
+        _ actionName: LocalizedStringResource,
+        _ body: @escaping (inout Train) -> Void
+    ) {
+        edit(actionName) { route in
+            for trainID in trainIDs {
+                try route.updateTrain(trainID, in: timetableID, body)
+            }
+        }
+    }
+
+    var canPaste: Bool { clipboard.hasTrains }
+
+    private var selectedTrainsInOrder: [Train] {
+        directionTrains.filter { selection.trainIDs.contains($0.id) }
+    }
+
+    func copySelectedTrains() {
+        clipboard.copy(
+            selectedTrainsInOrder,
+            stations: document.route.stations
+        )
+    }
+
+    func cutSelectedTrains() {
+        copySelectedTrains()
+
+        let cutTrainIDs = Set(selectedTrainsInOrder.map(\.id))
+        edit("CutTrains") { route in
+            try route.removeTrains(
+                cutTrainIDs,
+                in: timetableID
+            )
+        }
+    }
+
+    func pasteTrains() {
+        let index = indexAfterSelection
+        let shiftMinutes = clipboard.shiftMinutesForNextPaste(step: pasteShiftMinutes)
+
+        var pastedIDs: [Train.ID]?
+        edit("PasteTrains") { route in
+            pastedIDs = try route.pasteTrains(
+                clipboard.trains,
+                copiedFrom: clipboard.sourceStations,
+                direction: direction,
+                at: index,
+                in: timetableID,
+                shiftMinutes: shiftMinutes
+            )
+        }
+        if let pastedIDs {
+            clipboard.recordPaste()
+            selection.selectTrains(Set(pastedIDs))
+        }
+    }
+
+    func joinFocusedTrain() {
+        guard let cell = selection.focusedCell else { return }
+
+        edit("JoinTrains") { route in
+            try route.joinTrain(
+                cell.trainID,
+                in: timetableID,
+                at: cell.stationID
+            )
+        }
+    }
+
+    func splitFocusedTrain() {
+        guard let cell = selection.focusedCell else { return }
+
+        edit("SplitTrain") { route in
+            try route.splitTrain(
+                cell.trainID,
+                in: timetableID,
+                at: cell.stationID
+            )
+        }
+    }
+
+    /// 選んだ列車が複数なら、その列車だけを並べ替える。
+    func sortTrainsByHandling() {
+        guard let focusedStationID else { return }
+
+        let target: TrainSortTarget =
+            selection.trainIDs.count > 1 ? .trains(selection.trainIDs) : .all
+        edit("SortTrains") { route in
+            try route.sortTrainsByHandling(
+                at: focusedStationID,
+                direction: direction,
+                in: timetableID,
+                target: target
+            )
+        }
+    }
+
+    func sortTrainsByTrainType() {
+        let target: TrainSortTarget =
+            selection.trainIDs.count > 1 ? .trains(selection.trainIDs) : .all
+        edit("SortTrains") { route in
+            try route.sortTrainsByTrainType(
+                direction: direction,
+                in: timetableID,
+                target: target
+            )
+        }
+    }
+
+    func copyTimes(
+        from source: StationTimeReference,
+        addingMinutes minutes: Int
+    ) {
+        guard let cell = selection.focusedCell else { return }
+
+        edit("CopyTimeFromStation") { route in
+            try route.copyTimes(
+                ofTrains: selection.trainIDs,
+                in: timetableID,
+                from: source,
+                to: .init(stationID: cell.stationID, kind: cell.kind),
+                addingMinutes: minutes
+            )
+        }
+    }
+
+    private func insertionIndex(of position: TrainInsertionPosition) -> Int {
+        let trains = directionTrains
+        switch position {
+        case .afterSelection:
+            return indexAfterSelection
+        case let .before(trainID):
+            let index = trains.firstIndex { $0.id == trainID }
+            return index ?? trains.count
+        case let .after(trainID):
+            let index = trains.firstIndex { $0.id == trainID }
+            return index.map { $0 + 1 } ?? trains.count
+        case .end:
+            return trains.count
+        }
+    }
+
+    private func edit(
+        _ actionName: LocalizedStringResource,
+        _ body: (inout Route) throws -> Void
+    ) {
+        do {
+            try document.edit(actionName, undoManager: undoManager, body)
+        } catch {
+            onEditingFailure(error)
+        }
+    }
+}
+
+extension FocusedValues {
+    @Entry var timetableEditingActions: TimetableEditingActions?
+}
+
+enum TrainInsertionPosition {
+    case afterSelection
+    case before(Train.ID)
+    case after(Train.ID)
+    case end
+}
+
+enum FocusedTimeShiftScope {
+    case focusedStationOnly
+    case focusedStationAndLater
+}
