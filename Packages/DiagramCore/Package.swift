@@ -21,7 +21,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/yu3san3/OuDiaKit.git",
-            branch: "feature/lossless-file-format"
+            branch: "chore/preview"
         )
     ],
     targets: [

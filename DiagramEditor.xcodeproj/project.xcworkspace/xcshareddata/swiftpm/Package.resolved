@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/yu3san3/OuDiaKit.git",
       "state" : {
-        "branch" : "feature/lossless-file-format",
-        "revision" : "f3a72b8c338146fd787ca8210ef81b477dded9eb"
+        "branch" : "chore/preview",
+        "revision" : "37eccdcb636bf9e4854b6db5e60a23333df4b410"
       }
     }
   ],
