@@ -183,6 +183,24 @@ struct TimeTableView: View {
             )
 
         case let .secondaryClick(location):
+            let clickedCell = bodyCell(
+                at: location,
+                content: content
+            )
+            if let clickedCell,
+                let actions
+            {
+                let isInHandlingTarget = actions.handlingTargetContains(clickedCell)
+                let isSelectedTrainWithoutFocus =
+                    !actions.hasFocusedCell
+                    && selection.trainIDs.contains(clickedCell.trainID)
+                let keepsSelection = isInHandlingTarget || isSelectedTrainWithoutFocus
+                if !keepsSelection {
+                    selection.focus(clickedCell)
+                }
+                return
+            }
+
             let trainID = trainID(
                 at: location,
                 content: content
@@ -449,7 +467,7 @@ struct TimeTableView: View {
             ]
         }
 
-        return [
+        let trainItems: [CanvasMenuItem] = [
             .action(
                 title: String(localized: "InsertTrainBefore"),
                 perform: { actions.insertNewTrain(.before(trainID)) }
@@ -468,6 +486,42 @@ struct TimeTableView: View {
                 perform: actions.removeSelectedTrains
             ),
         ]
+
+        let showsHandlingItems =
+            bodyCell(
+                at: location,
+                content: content
+            ) != nil
+        let handlingSummary = actions.handlingSummary
+        guard
+            showsHandlingItems,
+            let handlingSummary
+        else { return trainItems }
+
+        let handlingItems: [CanvasMenuItem] = StationHandling.displayOrder.map { handling in
+            let coverage = handlingSummary.coverage(of: handling)
+            let checkState: CanvasMenuItem.CheckState =
+                switch coverage {
+                case .everyTarget: .on
+                case .someTargets: .mixed
+                case .noTarget: .off
+                }
+            return .action(
+                title: String(localized: handling.title),
+                checkState: checkState,
+                perform: { actions.setHandling(handling) }
+            )
+        }
+        return handlingItems + [.separator] + trainItems
+    }
+
+    private func bodyCell(
+        at location: CanvasLocation,
+        content: TimetableCanvasContent
+    ) -> TimetableCell? {
+        guard location.region == .body else { return nil }
+
+        return content.cell(at: location.point)
     }
 
     private func handle(

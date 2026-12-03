@@ -172,13 +172,19 @@
             let menu = NSMenu()
             for item in items {
                 switch item {
-                case let .action(title, perform):
-                    menu.addItem(
-                        ClosureMenuItem(
-                            title: title,
-                            perform: perform
-                        )
+                case let .action(title, checkState, perform):
+                    let menuItem = ClosureMenuItem(
+                        title: title,
+                        perform: perform
                     )
+                    menuItem.state =
+                        switch checkState {
+                        case .off: .off
+                        case .on: .on
+                        case .mixed: .mixed
+                        }
+                    menu.addItem(menuItem)
+
                 case .separator:
                     menu.addItem(.separator())
                 }
