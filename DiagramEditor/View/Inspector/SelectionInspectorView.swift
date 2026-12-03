@@ -84,6 +84,15 @@ struct SelectionInspectorView: View {
                     }
                     .labelsHidden()
                 }
+
+                if let handlingSummary = actions?.handlingSummary {
+                    StationSection(
+                        handlingSummary: handlingSummary,
+                        onSelectHandling: { handling in
+                            actions?.setHandling(handling)
+                        }
+                    )
+                }
             }
             .formStyle(.grouped)
             .disabled(actions == nil)

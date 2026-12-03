@@ -1874,6 +1874,38 @@
         }
       }
     },
+    "SelectedStation %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Station: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅: %@"
+          }
+        }
+      }
+    },
+    "SelectedStationCount %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Stations Selected"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅: %lld 駅"
+          }
+        }
+      }
+    },
     "SelectedTrainCount %lld" : {
       "localizations" : {
         "en" : {
@@ -2222,6 +2254,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "駅"
+          }
+        }
+      }
+    },
+    "StationHandling" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Station Handling"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅の扱い"
           }
         }
       }
