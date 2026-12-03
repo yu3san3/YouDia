@@ -60,12 +60,12 @@ struct TimetableCommands: Commands {
 
             Divider()
 
-            Button("MarkAsStop") {
+            Button(StationHandling.stop.title) {
                 actions?.setHandling(.stop)
             }
             .disabled(!canEditCell)
 
-            Button("MarkAsPass") {
+            Button(StationHandling.pass.title) {
                 actions?.setHandling(.pass)
             }
             .keyboardShortcut("-", modifiers: .control)
@@ -77,13 +77,13 @@ struct TimetableCommands: Commands {
             .keyboardShortcut("-", modifiers: .option)
             .disabled(!canEditCell || !canUseTextEditingKeys)
 
-            Button("MarkAsNotGoThrough") {
+            Button(StationHandling.notGoThrough.title) {
                 actions?.setHandling(.notGoThrough)
             }
             .keyboardShortcut("-", modifiers: [.control, .shift])
             .disabled(!canEditCell || !canUseTextEditingKeys)
 
-            Button("MarkAsNotOperated") {
+            Button(StationHandling.notOperated.title) {
                 actions?.setHandling(.notOperated)
             }
             .disabled(!canEditCell)
