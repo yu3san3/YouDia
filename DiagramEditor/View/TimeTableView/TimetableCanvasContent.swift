@@ -109,7 +109,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
     /// `x` は本体と列見出しの x 座標
     func trainID(atX x: CGFloat) -> Train.ID? {
-        let columnIndex = Int((x / Const.cellWidth).rounded(.down))
+        let columnIndex = columnIndex(atX: x)
         guard grid.trainColumns.indices.contains(columnIndex) else { return nil }
 
         return grid.trainColumns[columnIndex].trainID
@@ -134,7 +134,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
     }
 
     func cell(at point: CGPoint) -> TimetableCell? {
-        let rowIndex = Int((point.y / Const.rowHeight).rounded(.down))
+        let rowIndex = rowIndex(atY: point.y)
         guard
             let trainID = trainID(atX: point.x),
             grid.timeRows.indices.contains(rowIndex)
@@ -143,6 +143,33 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         let timeRow = grid.timeRows[rowIndex]
         return .init(
             trainID: trainID,
+            stationID: timeRow.stationID,
+            kind: timeRow.kind
+        )
+    }
+
+    /// `cell(at:)` と違い、表の外や備考欄の点では、最も近いセルを返す。セルが 1 つも無ければ `nil` を返す。
+    func nearestCell(to point: CGPoint) -> TimetableCell? {
+        let hasCells = !grid.trainColumns.isEmpty && !grid.timeRows.isEmpty
+        guard hasCells else { return nil }
+
+        let columnIndex = min(
+            max(
+                columnIndex(atX: point.x),
+                0
+            ),
+            grid.trainColumns.count - 1
+        )
+        let rowIndex = min(
+            max(
+                rowIndex(atY: point.y),
+                0
+            ),
+            grid.timeRows.count - 1
+        )
+        let timeRow = grid.timeRows[rowIndex]
+        return .init(
+            trainID: grid.trainColumns[columnIndex].trainID,
             stationID: timeRow.stationID,
             kind: timeRow.kind
         )
@@ -174,6 +201,14 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             width: Const.cellWidth,
             height: bodySize.height
         )
+    }
+
+    private func columnIndex(atX x: CGFloat) -> Int {
+        Int((x / Const.cellWidth).rounded(.down))
+    }
+
+    private func rowIndex(atY y: CGFloat) -> Int {
+        Int((y / Const.rowHeight).rounded(.down))
     }
 
     private func cellRect(

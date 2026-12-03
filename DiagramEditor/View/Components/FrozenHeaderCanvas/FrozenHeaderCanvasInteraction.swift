@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 
 /// キャンバス上の位置。`point` は `region` の座標系で、`FrozenHeaderCanvasContent.draw` の `visibleRect` と同じ座標系。
 struct CanvasLocation: Equatable {
@@ -48,6 +49,12 @@ enum CanvasCursor: Equatable {
     case arrow
     case openHand
     case closedHand
+}
+
+/// ドラッグ中にポインタが本体の端から `edgeWidth` 以内に近づいたら、`axes` が含む軸の向きにスクロールする。`edgeWidth` が 0 なら、本体の外に出てからスクロールする。
+struct CanvasAutoscroll: Equatable {
+    let axes: Axis.Set
+    let edgeWidth: CGFloat
 }
 
 /// `id` が変わったら入力欄を作り直す。
