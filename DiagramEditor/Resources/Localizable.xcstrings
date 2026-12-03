@@ -1890,6 +1890,38 @@
         }
       }
     },
+    "SelectionInspector" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inspector"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "情報"
+          }
+        }
+      }
+    },
+    "SelectionInspectorHelp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide information about the selected trains and stations (⌘I)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ列車と駅の情報を表示・非表示にします (⌘I)"
+          }
+        }
+      }
+    },
     "ShiftLaterTimesBackward" : {
       "localizations" : {
         "en" : {
@@ -2478,38 +2510,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "列車番号"
-          }
-        }
-      }
-    },
-    "TrainProperties" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Train Properties"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列車のプロパティ"
-          }
-        }
-      }
-    },
-    "TrainPropertiesHelp" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show or hide the train properties (⌘I)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列車のプロパティを表示・非表示にします (⌘I)"
           }
         }
       }

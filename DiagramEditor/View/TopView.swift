@@ -131,9 +131,9 @@ struct TopView: View {
                         Button {
                             isInspectorPresented.toggle()
                         } label: {
-                            Label("TrainProperties", systemImage: "sidebar.trailing")
+                            Label("SelectionInspector", systemImage: "sidebar.trailing")
                         }
-                        .help("TrainPropertiesHelp")
+                        .help("SelectionInspectorHelp")
                         #if os(iOS)
                             .keyboardShortcut("i", modifiers: .command)
                         #endif
