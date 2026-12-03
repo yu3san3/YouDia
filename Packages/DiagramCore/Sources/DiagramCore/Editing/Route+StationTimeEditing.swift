@@ -8,11 +8,49 @@ extension Route {
     ) throws {
         for trainID in trainIDs {
             try updateTrain(trainID, in: timetableID) { train in
-                train.setHandling(handling, at: stationID)
-                let shouldClearTimes = handling == .pass || handling == .notGoThrough
-                if shouldClearTimes {
-                    train.setTime(nil, of: .arrival, at: stationID)
-                    train.setTime(nil, of: .departure, at: stationID)
+                Self.setHandling(
+                    handling,
+                    of: &train,
+                    at: stationID
+                )
+            }
+        }
+    }
+
+    /// 着と発で駅扱いが異なれば着の駅扱いを採る。通過では、貼らない側の時刻を消す。
+    public mutating func pasteStationTimeEntries(
+        _ entries: [Train.ID: [StationTimeReference: StationTimeEntry]],
+        in timetableID: Timetable.ID
+    ) throws {
+        for (trainID, trainEntries) in entries {
+            let entriesByStationID = Dictionary(grouping: trainEntries) { $0.key.stationID }
+            try updateTrain(
+                trainID,
+                in: timetableID
+            ) { train in
+                for (stationID, stationEntries) in entriesByStationID {
+                    let entryByKind = Dictionary(
+                        uniqueKeysWithValues: stationEntries.map { ($0.key.kind, $0.value) }
+                    )
+                    let handlingEntry = entryByKind[.arrival] ?? entryByKind[.departure]
+                    guard let handlingEntry else { continue }
+
+                    let handling = handlingEntry.handling
+                    Self.setHandling(
+                        handling,
+                        of: &train,
+                        at: stationID
+                    )
+                    let canHaveTimes = handling == .stop || handling == .pass
+                    guard canHaveTimes else { continue }
+
+                    for (kind, entry) in entryByKind {
+                        train.setTime(
+                            entry.time,
+                            of: kind,
+                            at: stationID
+                        )
+                    }
                 }
             }
         }
@@ -179,6 +217,27 @@ extension Route {
             normalizedStationTime.setTime(hiddenTime, of: kindToShow)
             normalizedStationTime.setTime(nil, of: hiddenKind)
             train.setStationTime(normalizedStationTime, at: stationID)
+        }
+    }
+
+    private static func setHandling(
+        _ handling: StationHandling,
+        of train: inout Train,
+        at stationID: Station.ID
+    ) {
+        train.setHandling(
+            handling,
+            at: stationID
+        )
+        let shouldClearTimes = handling == .pass || handling == .notGoThrough
+        if shouldClearTimes {
+            for kind in StationTime.TimeKind.allCases {
+                train.setTime(
+                    nil,
+                    of: kind,
+                    at: stationID
+                )
+            }
         }
     }
 }

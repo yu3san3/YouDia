@@ -18,7 +18,11 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let minimumContrastRatio: Float = 4.5
         static let borderColor = Color.secondary.opacity(0.35)
         static let selectedColumnColor = Color.accentColor.opacity(0.12)
-        static let focusedCellColor = Color.accentColor.opacity(0.3)
+        static let selectedTrainHeaderColor = Color.accentColor.opacity(0.25)
+        static let selectedCellRangeColor = Color.accentColor.opacity(0.12)
+        static let selectedCellRangeBorderWidth: CGFloat = 1.5
+        static let focusedCellBorderWidth: CGFloat = 2
+        static let selectionBorderColor = Color.accentColor
         static let headerBackgroundColor = Color.secondary.opacity(0.06)
         static let dropIndicatorWidth: CGFloat = 2
         static let dropIndicatorColor = Color.accentColor
@@ -26,6 +30,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
     let grid: TimetableGrid
     let selectedTrainIDs: Set<Train.ID>
+    let selectedCellRange: TimetableCellRange?
     let focusedCell: TimetableCell?
     /// 列車をドラッグして落とす位置。列の間の番号で、0 なら最初の列の前を表す。
     let trainDropIndex: Int?
@@ -50,11 +55,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
     init(
         grid: TimetableGrid,
         selectedTrainIDs: Set<Train.ID> = [],
+        selectedCellRange: TimetableCellRange? = nil,
         focusedCell: TimetableCell? = nil,
         trainDropIndex: Int? = nil
     ) {
         self.grid = grid
         self.selectedTrainIDs = selectedTrainIDs
+        self.selectedCellRange = selectedCellRange
         self.focusedCell = focusedCell
         self.trainDropIndex = trainDropIndex
         self.textRenderer = .init(fontSize: Const.fontSize)
@@ -105,7 +112,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
     /// `x` は本体と列見出しの x 座標
     func trainID(atX x: CGFloat) -> Train.ID? {
-        let columnIndex = Int((x / Const.cellWidth).rounded(.down))
+        let columnIndex = columnIndex(atX: x)
         guard grid.trainColumns.indices.contains(columnIndex) else { return nil }
 
         return grid.trainColumns[columnIndex].trainID
@@ -130,7 +137,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
     }
 
     func cell(at point: CGPoint) -> TimetableCell? {
-        let rowIndex = Int((point.y / Const.rowHeight).rounded(.down))
+        let rowIndex = rowIndex(atY: point.y)
         guard
             let trainID = trainID(atX: point.x),
             grid.timeRows.indices.contains(rowIndex)
@@ -139,6 +146,33 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         let timeRow = grid.timeRows[rowIndex]
         return .init(
             trainID: trainID,
+            stationID: timeRow.stationID,
+            kind: timeRow.kind
+        )
+    }
+
+    /// `cell(at:)` と違い、表の外や備考欄の点では、最も近いセルを返す。セルが 1 つも無ければ `nil` を返す。
+    func nearestCell(to point: CGPoint) -> TimetableCell? {
+        let hasCells = !grid.trainColumns.isEmpty && !grid.timeRows.isEmpty
+        guard hasCells else { return nil }
+
+        let columnIndex = min(
+            max(
+                columnIndex(atX: point.x),
+                0
+            ),
+            grid.trainColumns.count - 1
+        )
+        let rowIndex = min(
+            max(
+                rowIndex(atY: point.y),
+                0
+            ),
+            grid.timeRows.count - 1
+        )
+        let timeRow = grid.timeRows[rowIndex]
+        return .init(
+            trainID: grid.trainColumns[columnIndex].trainID,
             stationID: timeRow.stationID,
             kind: timeRow.kind
         )
@@ -170,6 +204,14 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             width: Const.cellWidth,
             height: bodySize.height
         )
+    }
+
+    private func columnIndex(atX x: CGFloat) -> Int {
+        Int((x / Const.cellWidth).rounded(.down))
+    }
+
+    private func rowIndex(atY y: CGFloat) -> Int {
+        Int((y / Const.rowHeight).rounded(.down))
     }
 
     private func cellRect(
@@ -282,7 +324,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
             let backgroundColor =
                 selectedTrainIDs.contains(trainColumn.trainID)
-                ? Const.selectedColumnColor : Const.headerBackgroundColor
+                ? Const.selectedTrainHeaderColor : Const.headerBackgroundColor
             context.setFillColor(backgroundColor.resolve(in: environment).cgColor)
             context.fill(columnRect)
             textRenderer.draw(
@@ -403,22 +445,33 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             through: grid.timeRows.count - 1
         )
 
-        let selectedColumnRects =
-            columnIndices
-            .filter { selectedTrainIDs.contains(grid.trainColumns[$0].trainID) }
-            .map { columnIndex in
-                CGRect(
-                    x: CGFloat(columnIndex) * Const.cellWidth,
-                    y: 0,
-                    width: Const.cellWidth,
-                    height: bodySize.height
-                )
+        let selectedCellRangeRect = selectedCellRange.flatMap { range in
+            rect(of: range.anchorCell).flatMap { anchorRect in
+                rect(of: range.focusedCell).map(anchorRect.union)
             }
-        context.setFillColor(Const.selectedColumnColor.resolve(in: environment).cgColor)
-        context.fill(selectedColumnRects)
-
-        if let focusedCell, let focusedRect = rect(of: focusedCell) {
-            context.setFillColor(Const.focusedCellColor.resolve(in: environment).cgColor)
+        }
+        let focusedRect = focusedCell.flatMap(rect)
+        if let selectedCellRangeRect {
+            context.setFillColor(Const.selectedCellRangeColor.resolve(in: environment).cgColor)
+            context.fill(selectedCellRangeRect)
+        } else {
+            let selectedColumnRects =
+                columnIndices
+                .filter { selectedTrainIDs.contains(grid.trainColumns[$0].trainID) }
+                .map { columnIndex in
+                    CGRect(
+                        x: CGFloat(columnIndex) * Const.cellWidth,
+                        y: 0,
+                        width: Const.cellWidth,
+                        height: bodySize.height
+                    )
+                }
+            context.setFillColor(Const.selectedColumnColor.resolve(in: environment).cgColor)
+            context.fill(selectedColumnRects)
+        }
+        if let focusedRect {
+            let backgroundColor = FrozenHeaderCanvas.backgroundColor.resolve(in: environment)
+            context.setFillColor(backgroundColor.cgColor)
             context.fill(focusedRect)
         }
 
@@ -474,6 +527,30 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             environment: environment,
             context: context
         )
+
+        context.setStrokeColor(Const.selectionBorderColor.resolve(in: environment).cgColor)
+        let hasMultipleSelectedCells =
+            selectedCellRange.map { range in range.anchorCell != range.focusedCell } ?? false
+        if let selectedCellRangeRect, hasMultipleSelectedCells {
+            let inset = Const.selectedCellRangeBorderWidth / 2
+            context.setLineWidth(Const.selectedCellRangeBorderWidth)
+            context.stroke(
+                selectedCellRangeRect.insetBy(
+                    dx: inset,
+                    dy: inset
+                )
+            )
+        }
+        if let focusedRect {
+            let inset = Const.focusedCellBorderWidth / 2
+            context.setLineWidth(Const.focusedCellBorderWidth)
+            context.stroke(
+                focusedRect.insetBy(
+                    dx: inset,
+                    dy: inset
+                )
+            )
+        }
     }
 
     private func stationRowRects() -> [CGRect] {

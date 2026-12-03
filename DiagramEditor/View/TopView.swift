@@ -12,7 +12,7 @@ struct TopView: View {
     @Environment(\.document) private var document
     @Environment(\.isDocumentEditable) private var isDocumentEditable
     @Environment(\.undoManager) private var undoManager
-    @Environment(\.trainClipboard) private var clipboard
+    @Environment(\.timetableClipboard) private var clipboard
     @Environment(\.self) private var environment
     @AppStorage(AppStorageKey.pasteShiftMinutes) private var pasteShiftMinutes = 0
 
