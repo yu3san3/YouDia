@@ -21,7 +21,7 @@ struct TimeTableView: View {
     let selection: EditorSelection
     let actions: TimetableEditingActions?
     let scrollPosition: CanvasScrollPosition
-    var onOpenTrainProperties: (() -> Void)?
+    var onOpenSelectionInspector: (() -> Void)?
     var onEditTrainRemark: (() -> Void)?
 
     @Environment(\.isDocumentEditable) private var isDocumentEditable
@@ -377,7 +377,7 @@ struct TimeTableView: View {
                 trainID,
                 selectionMode: selectionMode,
                 grid: content.grid,
-                onDoubleClick: clickCount >= 2 ? onOpenTrainProperties : nil
+                onDoubleClick: clickCount >= 2 ? onOpenSelectionInspector : nil
             )
         case .corner, .rowHeader:
             selection.selectTrains([])

@@ -1,7 +1,7 @@
 import DiagramCore
 import SwiftUI
 
-struct TrainInspectorView: View {
+struct SelectionInspectorView: View {
     let trains: [Train]
     let trainTypes: [TrainType]
     let actions: TimetableEditingActions?
@@ -119,7 +119,7 @@ struct TrainInspectorView: View {
 }
 
 #Preview {
-    TrainInspectorView(
+    SelectionInspectorView(
         trains: Array(Route.sample.timetables[0].downTrains.prefix(1)),
         trainTypes: Route.sample.trainTypes,
         actions: nil,
