@@ -4,7 +4,9 @@ import SwiftUI
 extension SelectionInspectorView {
     struct StationSection: View {
         let handlingSummary: StationHandlingSummary
+        let timeFieldGroup: StationTimeFieldGroup?
         let onSelectHandling: (StationHandling) -> Void
+        let onEnterTime: (String, TimetableCell) -> Void
 
         var body: some View {
             Section {
@@ -17,6 +19,20 @@ extension SelectionInspectorView {
                     ForEach(StationHandling.displayOrder, id: \.self) { handling in
                         Text(handling.title)
                             .tag(StationHandling?.some(handling))
+                    }
+                }
+
+                ForEach(
+                    timeFieldGroup?.fields ?? []
+                ) { field in
+                    CommittingTextField(
+                        title: title(of: field.cell.kind),
+                        text: field.text
+                    ) { text in
+                        onEnterTime(
+                            text,
+                            field.cell
+                        )
                     }
                 }
             } header: {
@@ -47,6 +63,13 @@ extension SelectionInspectorView {
                 }
             )
         }
+
+        private func title(of kind: StationTime.TimeKind) -> LocalizedStringKey {
+            switch kind {
+            case .arrival: "Arrival"
+            case .departure: "Departure"
+            }
+        }
     }
 }
 
@@ -57,11 +80,17 @@ extension SelectionInspectorView {
         stations: [route.stations[0]],
         trains: trains
     )
+    let timeFieldGroup = StationTimeFieldGroup(
+        station: route.stations[0],
+        train: trains[0]
+    )
     if let handlingSummary {
         Form {
             SelectionInspectorView.StationSection(
                 handlingSummary: handlingSummary,
-                onSelectHandling: { _ in }
+                timeFieldGroup: timeFieldGroup,
+                onSelectHandling: { _ in },
+                onEnterTime: { _, _ in }
             )
         }
         .formStyle(.grouped)

@@ -88,8 +88,15 @@ struct SelectionInspectorView: View {
                 if let handlingSummary = actions?.handlingSummary {
                     StationSection(
                         handlingSummary: handlingSummary,
+                        timeFieldGroup: actions?.stationTimeFieldGroup,
                         onSelectHandling: { handling in
                             actions?.setHandling(handling)
+                        },
+                        onEnterTime: { text, cell in
+                            try? actions?.enterTime(
+                                text,
+                                at: cell
+                            )
                         }
                     )
                 }

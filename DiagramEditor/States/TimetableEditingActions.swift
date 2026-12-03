@@ -32,6 +32,31 @@ struct TimetableEditingActions {
         )
     }
 
+    var stationTimeFieldGroup: StationTimeFieldGroup? {
+        guard let handlingTarget else { return nil }
+
+        let stationIDs = handlingTarget.stationIDs
+        let trainIDs = handlingTarget.trainIDs
+        let isSingleStationTime = stationIDs.count == 1 && trainIDs.count == 1
+        guard
+            isSingleStationTime,
+            let stationID = stationIDs.first,
+            let trainID = trainIDs.first
+        else { return nil }
+
+        let station = document.route.stations.first { $0.id == stationID }
+        let train = document.route.timetable(with: timetableID)?.train(with: trainID)
+        guard
+            let station,
+            let train
+        else { return nil }
+
+        return .init(
+            station: station,
+            train: train
+        )
+    }
+
     private var focusedStationID: Station.ID? { selection.focusedCell?.stationID }
 
     private var directionTrains: [Train] {
