@@ -319,9 +319,11 @@
 
         private func handleMouseDown(_ event: NSEvent) {
             let isControlClick = event.modifierFlags.contains(.control)
+            if isControlClick {
+                prepareContextMenu(for: event)
+            }
             let contextMenu = isControlClick ? menu(for: event) : nil
             if let contextMenu {
-                prepareContextMenu(for: event)
                 NSMenu.popUpContextMenu(
                     contextMenu,
                     with: event,
