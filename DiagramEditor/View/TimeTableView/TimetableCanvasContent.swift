@@ -18,8 +18,11 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let minimumContrastRatio: Float = 4.5
         static let borderColor = Color.secondary.opacity(0.35)
         static let selectedColumnColor = Color.accentColor.opacity(0.12)
-        static let selectedCellRangeColor = Color.accentColor.opacity(0.18)
-        static let focusedCellColor = Color.accentColor.opacity(0.3)
+        static let selectedTrainHeaderColor = Color.accentColor.opacity(0.25)
+        static let selectedCellRangeColor = Color.accentColor.opacity(0.12)
+        static let selectedCellRangeBorderWidth: CGFloat = 1.5
+        static let focusedCellBorderWidth: CGFloat = 2
+        static let selectionBorderColor = Color.accentColor
         static let headerBackgroundColor = Color.secondary.opacity(0.06)
         static let dropIndicatorWidth: CGFloat = 2
         static let dropIndicatorColor = Color.accentColor
@@ -321,7 +324,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
             let backgroundColor =
                 selectedTrainIDs.contains(trainColumn.trainID)
-                ? Const.selectedColumnColor : Const.headerBackgroundColor
+                ? Const.selectedTrainHeaderColor : Const.headerBackgroundColor
             context.setFillColor(backgroundColor.resolve(in: environment).cgColor)
             context.fill(columnRect)
             textRenderer.draw(
@@ -442,29 +445,33 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             through: grid.timeRows.count - 1
         )
 
-        let selectedColumnRects =
-            columnIndices
-            .filter { selectedTrainIDs.contains(grid.trainColumns[$0].trainID) }
-            .map { columnIndex in
-                CGRect(
-                    x: CGFloat(columnIndex) * Const.cellWidth,
-                    y: 0,
-                    width: Const.cellWidth,
-                    height: bodySize.height
-                )
+        let selectedCellRangeRect = selectedCellRange.flatMap { range in
+            rect(of: range.anchorCell).flatMap { anchorRect in
+                rect(of: range.focusedCell).map(anchorRect.union)
             }
-        context.setFillColor(Const.selectedColumnColor.resolve(in: environment).cgColor)
-        context.fill(selectedColumnRects)
-
-        let anchorRect = selectedCellRange.flatMap { rect(of: $0.anchorCell) }
-        let rangeFocusedRect = selectedCellRange.flatMap { rect(of: $0.focusedCell) }
-        if let anchorRect, let rangeFocusedRect {
-            context.setFillColor(Const.selectedCellRangeColor.resolve(in: environment).cgColor)
-            context.fill(anchorRect.union(rangeFocusedRect))
         }
-
-        if let focusedCell, let focusedRect = rect(of: focusedCell) {
-            context.setFillColor(Const.focusedCellColor.resolve(in: environment).cgColor)
+        let focusedRect = focusedCell.flatMap(rect)
+        if let selectedCellRangeRect {
+            context.setFillColor(Const.selectedCellRangeColor.resolve(in: environment).cgColor)
+            context.fill(selectedCellRangeRect)
+        } else {
+            let selectedColumnRects =
+                columnIndices
+                .filter { selectedTrainIDs.contains(grid.trainColumns[$0].trainID) }
+                .map { columnIndex in
+                    CGRect(
+                        x: CGFloat(columnIndex) * Const.cellWidth,
+                        y: 0,
+                        width: Const.cellWidth,
+                        height: bodySize.height
+                    )
+                }
+            context.setFillColor(Const.selectedColumnColor.resolve(in: environment).cgColor)
+            context.fill(selectedColumnRects)
+        }
+        if let focusedRect {
+            let backgroundColor = FrozenHeaderCanvas.backgroundColor.resolve(in: environment)
+            context.setFillColor(backgroundColor.cgColor)
             context.fill(focusedRect)
         }
 
@@ -520,6 +527,30 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             environment: environment,
             context: context
         )
+
+        context.setStrokeColor(Const.selectionBorderColor.resolve(in: environment).cgColor)
+        let hasMultipleSelectedCells =
+            selectedCellRange.map { range in range.anchorCell != range.focusedCell } ?? false
+        if let selectedCellRangeRect, hasMultipleSelectedCells {
+            let inset = Const.selectedCellRangeBorderWidth / 2
+            context.setLineWidth(Const.selectedCellRangeBorderWidth)
+            context.stroke(
+                selectedCellRangeRect.insetBy(
+                    dx: inset,
+                    dy: inset
+                )
+            )
+        }
+        if let focusedRect {
+            let inset = Const.focusedCellBorderWidth / 2
+            context.setLineWidth(Const.focusedCellBorderWidth)
+            context.stroke(
+                focusedRect.insetBy(
+                    dx: inset,
+                    dy: inset
+                )
+            )
+        }
     }
 
     private func stationRowRects() -> [CGRect] {
