@@ -18,6 +18,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         static let minimumContrastRatio: Float = 4.5
         static let borderColor = Color.secondary.opacity(0.35)
         static let selectedColumnColor = Color.accentColor.opacity(0.12)
+        static let selectedCellRangeColor = Color.accentColor.opacity(0.18)
         static let focusedCellColor = Color.accentColor.opacity(0.3)
         static let headerBackgroundColor = Color.secondary.opacity(0.06)
         static let dropIndicatorWidth: CGFloat = 2
@@ -26,6 +27,7 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
 
     let grid: TimetableGrid
     let selectedTrainIDs: Set<Train.ID>
+    let selectedCellRange: TimetableCellRange?
     let focusedCell: TimetableCell?
     /// 列車をドラッグして落とす位置。列の間の番号で、0 なら最初の列の前を表す。
     let trainDropIndex: Int?
@@ -50,11 +52,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
     init(
         grid: TimetableGrid,
         selectedTrainIDs: Set<Train.ID> = [],
+        selectedCellRange: TimetableCellRange? = nil,
         focusedCell: TimetableCell? = nil,
         trainDropIndex: Int? = nil
     ) {
         self.grid = grid
         self.selectedTrainIDs = selectedTrainIDs
+        self.selectedCellRange = selectedCellRange
         self.focusedCell = focusedCell
         self.trainDropIndex = trainDropIndex
         self.textRenderer = .init(fontSize: Const.fontSize)
@@ -416,6 +420,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             }
         context.setFillColor(Const.selectedColumnColor.resolve(in: environment).cgColor)
         context.fill(selectedColumnRects)
+
+        let anchorRect = selectedCellRange.flatMap { rect(of: $0.anchorCell) }
+        let rangeFocusedRect = selectedCellRange.flatMap { rect(of: $0.focusedCell) }
+        if let anchorRect, let rangeFocusedRect {
+            context.setFillColor(Const.selectedCellRangeColor.resolve(in: environment).cgColor)
+            context.fill(anchorRect.union(rangeFocusedRect))
+        }
 
         if let focusedCell, let focusedRect = rect(of: focusedCell) {
             context.setFillColor(Const.focusedCellColor.resolve(in: environment).cgColor)

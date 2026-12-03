@@ -227,4 +227,33 @@ struct TimetableGridTests {
         let times = grid.trainColumns.first?.times
         #expect(times == ["1000", "ﾚ", "ﾚ"])
     }
+
+    @Test("経由なしの駅に時刻が記録されている場合、その欄の文字列が時刻になる")
+    func notGoThroughWithTime() {
+        let station = Station(
+            name: "A",
+            timeFormat: .departure,
+            scale: .major
+        )
+        let train = Train(
+            direction: .down,
+            trainTypeID: trainType.id,
+            stationTimes: [
+                station.id: .init(
+                    handling: .notGoThrough,
+                    departure: TrainTime(hour: 10, minute: 0)
+                )
+            ]
+        )
+
+        let grid = TimetableGrid(
+            stations: [station],
+            trains: [train],
+            trainTypes: [trainType],
+            direction: .down
+        )
+
+        let times = grid.trainColumns.first?.times
+        #expect(times == ["1000"])
+    }
 }

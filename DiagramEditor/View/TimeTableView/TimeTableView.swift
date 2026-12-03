@@ -42,9 +42,9 @@ struct TimeTableView: View {
             canCopy: actions.hasSelectedTrains,
             canCut: actions.hasSelectedTrains,
             canPaste: actions.canPaste,
-            copy: actions.copySelectedTrains,
-            cut: actions.cutSelectedTrains,
-            paste: actions.pasteTrains
+            copy: actions.copy,
+            cut: actions.cut,
+            paste: actions.paste
         )
     }
 
@@ -54,6 +54,7 @@ struct TimeTableView: View {
                 let content = TimetableCanvasContent(
                     grid: grid,
                     selectedTrainIDs: selection.trainIDs,
+                    selectedCellRange: selection.cellRange,
                     focusedCell: selection.focusedCell,
                     trainDropIndex: trainDropIndex
                 )
@@ -229,9 +230,9 @@ struct TimeTableView: View {
 
             switch selectionMode {
             case .extend:
-                extendSelection(
-                    to: cell.trainID,
-                    grid: content.grid
+                selection.extendCellRange(
+                    to: cell,
+                    in: content.grid.cellOrder
                 )
             case .toggle:
                 selection.toggleTrain(cell.trainID)
@@ -267,7 +268,7 @@ struct TimeTableView: View {
     ) {
         switch selectionMode {
         case .extend:
-            extendSelection(
+            extendTrainSelection(
                 to: trainID,
                 grid: grid
             )
@@ -279,13 +280,13 @@ struct TimeTableView: View {
         }
     }
 
-    private func extendSelection(
+    private func extendTrainSelection(
         to trainID: Train.ID,
         grid: TimetableGrid
     ) {
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: trainID,
-            in: grid.trainColumns.map(\.trainID)
+            in: grid.cellOrder.trainIDs
         )
     }
 
@@ -351,13 +352,7 @@ struct TimeTableView: View {
     ) -> KeyPress.Result {
         guard let focusedCell = selection.focusedCell else {
             let isFocusStartKey = keyPress.key == .rightArrow || keyPress.key == .downArrow
-            let firstCell = grid.trainColumns.first.flatMap { column in
-                TimetableCell.first(
-                    of: column.trainID,
-                    stations: route.stations,
-                    direction: direction
-                )
-            }
+            let firstCell = grid.cellOrder.trainIDs.first.flatMap(grid.cellOrder.firstCell)
             guard
                 isFocusStartKey,
                 let firstCell
@@ -367,7 +362,7 @@ struct TimeTableView: View {
             return .handled
         }
 
-        let move: TimetableGrid.CellMove?
+        let move: TimetableCellOrder.CellMove?
         switch keyPress.key {
         case .upArrow: move = .up
         case .downArrow: move = .down
@@ -383,7 +378,7 @@ struct TimeTableView: View {
         case .delete:
             guard let actions else { return .ignored }
 
-            actions.clearFocusedTime()
+            actions.clearSelectedTimes()
             return .handled
         case let .character(character):
             let isTimeCharacter =
@@ -402,12 +397,23 @@ struct TimeTableView: View {
             return .handled
         }
 
-        guard
-            let move,
-            let movedCell = grid.cell(movedFrom: focusedCell, by: move)
-        else { return .handled }
+        let movedCell = move.flatMap { move in
+            grid.cellOrder.cell(
+                movedFrom: focusedCell,
+                by: move
+            )
+        }
+        guard let movedCell else { return .handled }
 
-        selection.focus(movedCell)
+        let extendsCellRange = keyPress.modifiers.contains(.shift) && keyPress.key != .tab
+        if extendsCellRange {
+            selection.extendCellRange(
+                to: movedCell,
+                in: grid.cellOrder
+            )
+        } else {
+            selection.focus(movedCell)
+        }
         return .handled
     }
 
@@ -446,14 +452,19 @@ struct TimeTableView: View {
             }
         }
 
-        let gridMove: TimetableGrid.CellMove? =
+        let gridMove: TimetableCellOrder.CellMove? =
             switch move {
             case .nextRow: .down
             case .nextColumn: .right
             case .previousColumn: .left
             case .none: nil
             }
-        let movedCell = gridMove.flatMap { grid?.cell(movedFrom: cell, by: $0) }
+        let movedCell = gridMove.flatMap { move in
+            grid?.cellOrder.cell(
+                movedFrom: cell,
+                by: move
+            )
+        }
         if let movedCell {
             selection.focus(movedCell)
         }

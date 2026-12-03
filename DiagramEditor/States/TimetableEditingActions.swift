@@ -8,7 +8,7 @@ struct TimetableEditingActions {
     let timetableID: Timetable.ID
     let direction: TrainDirection
     let selection: EditorSelection
-    let clipboard: TrainClipboard
+    let clipboard: TimetableClipboard
     let pasteShiftMinutes: Int
     var onRequestStationTimeCopy: (() -> Void)?
     let onEditingFailure: (any Error) -> Void
@@ -21,6 +21,14 @@ struct TimetableEditingActions {
 
     private var directionTrains: [Train] {
         document.route.timetable(with: timetableID)?.trains(for: direction) ?? []
+    }
+
+    private var cellOrder: TimetableCellOrder {
+        .init(
+            stations: document.route.stations,
+            trainIDs: directionTrains.map(\.id),
+            direction: direction
+        )
     }
 
     private var indexAfterSelection: Int {
@@ -86,39 +94,41 @@ struct TimetableEditingActions {
     }
 
     func setHandling(_ handling: StationHandling) {
-        guard let focusedStationID else { return }
+        let target = handlingTarget
+        guard let target else { return }
 
         edit("ChangeStationHandling") { route in
-            try route.setHandling(
-                handling,
-                ofTrains: selection.trainIDs,
-                in: timetableID,
-                at: focusedStationID
-            )
+            for stationID in target.stationIDs {
+                try route.setHandling(
+                    handling,
+                    ofTrains: target.trainIDs,
+                    in: timetableID,
+                    at: stationID
+                )
+            }
         }
     }
 
     func togglePassAndStop() {
-        guard let focusedStationID else { return }
+        let target = handlingTarget
+        guard let target else { return }
 
         edit("ChangeStationHandling") { route in
-            try route.togglePassAndStop(
-                ofTrains: selection.trainIDs,
-                in: timetableID,
-                at: focusedStationID
-            )
+            for stationID in target.stationIDs {
+                try route.togglePassAndStop(
+                    ofTrains: target.trainIDs,
+                    in: timetableID,
+                    at: stationID
+                )
+            }
         }
     }
 
-    func clearFocusedTime() {
-        guard let cell = selection.focusedCell else { return }
-
+    func clearSelectedTimes() {
         edit("ClearTime") { route in
-            try route.clearTime(
-                ofTrain: cell.trainID,
-                in: timetableID,
-                at: cell.stationID,
-                kind: cell.kind
+            try clearTimes(
+                of: selectedCells,
+                in: &route
             )
         }
     }
@@ -185,11 +195,7 @@ struct TimetableEditingActions {
         }
         guard let newTrainID else { return }
 
-        let firstCell = TimetableCell.first(
-            of: newTrainID,
-            stations: document.route.stations,
-            direction: direction
-        )
+        let firstCell = cellOrder.firstCell(of: newTrainID)
         if let firstCell {
             selection.focus(firstCell)
         } else {
@@ -240,49 +246,161 @@ struct TimetableEditingActions {
         }
     }
 
-    var canPaste: Bool { clipboard.hasTrains }
+    var canPaste: Bool {
+        switch clipboard.content {
+        case let .trains(trainCopy): !trainCopy.trains.isEmpty
+        case .stationTimeEntries: selection.cellRange != nil
+        case nil: false
+        }
+    }
 
     private var selectedTrainsInOrder: [Train] {
         directionTrains.filter { selection.trainIDs.contains($0.id) }
     }
 
-    func copySelectedTrains() {
-        clipboard.copy(
-            selectedTrainsInOrder,
-            stations: document.route.stations
+    private var selectedCells: [TimetableCell] {
+        guard let range = selection.cellRange else {
+            return [selection.focusedCell].compactMap { $0 }
+        }
+
+        let rangeCells = cellOrder.cells(in: range) ?? []
+        return rangeCells.flatMap { $0 }
+    }
+
+    private var handlingTarget: (stationIDs: [Station.ID], trainIDs: Set<Train.ID>)? {
+        if let range = selection.cellRange {
+            return (
+                cellOrder.stationIDs(in: range),
+                Set(cellOrder.trainIDs(in: range))
+            )
+        }
+        guard let focusedStationID else { return nil }
+
+        return ([focusedStationID], selection.trainIDs)
+    }
+
+    func copy() {
+        guard let range = selection.cellRange else {
+            clipboard.copyTrains(
+                selectedTrainsInOrder,
+                stations: document.route.stations
+            )
+            return
+        }
+
+        let cells = cellOrder.cells(in: range)
+        guard let cells else { return }
+
+        clipboard.copyStationTimeEntries(stationTimeEntries(of: cells))
+    }
+
+    func cut() {
+        copy()
+
+        guard let range = selection.cellRange else {
+            let cutTrainIDs = Set(selectedTrainsInOrder.map(\.id))
+            edit("CutTrains") { route in
+                try route.removeTrains(
+                    cutTrainIDs,
+                    in: timetableID
+                )
+            }
+            return
+        }
+
+        let cells = cellOrder.cells(in: range)
+        guard let cells else { return }
+
+        edit("CutTimes") { route in
+            try clearTimes(
+                of: cells.flatMap { $0 },
+                in: &route
+            )
+        }
+    }
+
+    func paste() {
+        switch clipboard.content {
+        case let .trains(trainCopy):
+            let index = indexAfterSelection
+            let shiftMinutes = trainCopy.shiftMinutesForNextPaste(step: pasteShiftMinutes)
+            var pastedIDs: [Train.ID]?
+            edit("PasteTrains") { route in
+                pastedIDs = try route.pasteTrains(
+                    trainCopy.trains,
+                    copiedFrom: trainCopy.sourceStations,
+                    direction: direction,
+                    at: index,
+                    in: timetableID,
+                    shiftMinutes: shiftMinutes
+                )
+            }
+            if let pastedIDs {
+                clipboard.recordTrainPaste()
+                selection.selectTrains(Set(pastedIDs))
+            }
+
+        case let .stationTimeEntries(entries):
+            guard let range = selection.cellRange else { return }
+
+            let entriesByTrainID = entriesByTrainID(
+                placing: entries,
+                into: range
+            )
+            edit("PasteTimes") { route in
+                try route.pasteStationTimeEntries(
+                    entriesByTrainID,
+                    in: timetableID
+                )
+            }
+
+        case nil:
+            break
+        }
+    }
+
+    private func stationTimeEntries(of cells: [[TimetableCell]]) -> [[StationTimeEntry]] {
+        let trainsByID = Dictionary(uniqueKeysWithValues: directionTrains.map { ($0.id, $0) })
+        return cells.map { rowCells in
+            rowCells.map { cell in
+                StationTimeEntry(
+                    trainsByID[cell.trainID]?.stationTimes[cell.stationID],
+                    kind: cell.kind
+                )
+            }
+        }
+    }
+
+    private func entriesByTrainID(
+        placing entries: [[StationTimeEntry]],
+        into range: TimetableCellRange
+    ) -> [Train.ID: [StationTimeReference: StationTimeEntry]] {
+        let placements = cellOrder.pastePlacements(
+            of: entries,
+            into: range
         )
-    }
-
-    func cutSelectedTrains() {
-        copySelectedTrains()
-
-        let cutTrainIDs = Set(selectedTrainsInOrder.map(\.id))
-        edit("CutTrains") { route in
-            try route.removeTrains(
-                cutTrainIDs,
-                in: timetableID
+        var entriesByTrainID: [Train.ID: [StationTimeReference: StationTimeEntry]] = [:]
+        for (cell, entry) in placements {
+            let reference = StationTimeReference(
+                stationID: cell.stationID,
+                kind: cell.kind
             )
+            entriesByTrainID[cell.trainID, default: [:]][reference] = entry
         }
+        return entriesByTrainID
     }
 
-    func pasteTrains() {
-        let index = indexAfterSelection
-        let shiftMinutes = clipboard.shiftMinutesForNextPaste(step: pasteShiftMinutes)
-
-        var pastedIDs: [Train.ID]?
-        edit("PasteTrains") { route in
-            pastedIDs = try route.pasteTrains(
-                clipboard.trains,
-                copiedFrom: clipboard.sourceStations,
-                direction: direction,
-                at: index,
+    private func clearTimes(
+        of cells: [TimetableCell],
+        in route: inout Route
+    ) throws {
+        for cell in cells {
+            try route.clearTime(
+                ofTrain: cell.trainID,
                 in: timetableID,
-                shiftMinutes: shiftMinutes
+                at: cell.stationID,
+                kind: cell.kind
             )
-        }
-        if let pastedIDs {
-            clipboard.recordPaste()
-            selection.selectTrains(Set(pastedIDs))
         }
     }
 

@@ -21,7 +21,7 @@ struct EditorSelectionTests {
         let selection = EditorSelection()
         selection.selectTrain(Self.trainIDs[anchorIndex])
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[targetIndex],
             in: Self.trainIDs
         )
@@ -36,7 +36,7 @@ struct EditorSelectionTests {
         selection.selectTrain(Self.trainIDs[0])
         selection.toggleTrain(Self.trainIDs[2])
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[4],
             in: Self.trainIDs
         )
@@ -50,11 +50,11 @@ struct EditorSelectionTests {
         let selection = EditorSelection()
         selection.selectTrain(Self.trainIDs[0])
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[4],
             in: Self.trainIDs
         )
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[2],
             in: Self.trainIDs
         )
@@ -68,7 +68,7 @@ struct EditorSelectionTests {
         let selection = EditorSelection()
         selection.selectTrains([Self.trainIDs[0]])
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[2],
             in: Self.trainIDs
         )
@@ -82,11 +82,11 @@ struct EditorSelectionTests {
         let selection = EditorSelection()
         selection.selectTrains([Self.trainIDs[0]])
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[2],
             in: Self.trainIDs
         )
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[4],
             in: Self.trainIDs
         )
@@ -102,7 +102,7 @@ struct EditorSelectionTests {
         selection.toggleTrain(Self.trainIDs[2])
         selection.removeMissingTrains(keeping: Set(Self.trainIDs.dropFirst()))
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[4],
             in: Array(Self.trainIDs.dropFirst())
         )
@@ -123,7 +123,7 @@ struct EditorSelectionTests {
             )
         )
 
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: Self.trainIDs[3],
             in: Self.trainIDs
         )
@@ -151,37 +151,77 @@ struct EditorSelectionTests {
         #expect(selection.focusedCell == cell)
     }
 
-    struct TimetableCellTests {
-        @Test(
-            "先頭のセルを求めた場合、列車の向きで最初に通る駅の、最初に並ぶ時刻の種類のセルになる",
-            arguments: [
-                (TrainDirection.down, 0, StationTime.TimeKind.arrival),
-                (TrainDirection.up, 1, StationTime.TimeKind.departure),
-            ]
+    @MainActor
+    struct CellRangeTests {
+        private static let stations: [Station] = (0..<3).map { index in
+            Station(
+                name: "駅\(index)",
+                timeFormat: .departure
+            )
+        }
+        private static let order = TimetableCellOrder(
+            stations: stations,
+            trainIDs: EditorSelectionTests.trainIDs,
+            direction: .down
         )
-        func first(
-            direction: TrainDirection,
-            expectedStationIndex: Int,
-            expectedKind: StationTime.TimeKind
-        ) {
-            let stations: [Station] = [
-                .init(name: "A", timeFormat: .arrivalAndDeparture),
-                .init(name: "B", timeFormat: .departure),
-            ]
-            let trainID = Train.ID()
 
-            let cell = TimetableCell.first(
-                of: trainID,
-                stations: stations,
-                direction: direction
+        private static func cell(
+            trainIndex: Int,
+            stationIndex: Int
+        ) -> TimetableCell {
+            .init(
+                trainID: EditorSelectionTests.trainIDs[trainIndex],
+                stationID: stations[stationIndex].id,
+                kind: .departure
+            )
+        }
+
+        @Test("セルから範囲選択した場合、選択した列車が矩形に入る列車になり、矩形が起点のセルから範囲選択したセルまでになる")
+        func extendCellRange() {
+            let selection = EditorSelection()
+            let anchorCell = Self.cell(trainIndex: 3, stationIndex: 0)
+            let targetCell = Self.cell(trainIndex: 1, stationIndex: 2)
+            selection.focus(anchorCell)
+
+            selection.extendCellRange(
+                to: targetCell,
+                in: Self.order
             )
 
-            let expected = TimetableCell(
-                trainID: trainID,
-                stationID: stations[expectedStationIndex].id,
-                kind: expectedKind
+            let expectedTrainIDs = Set(EditorSelectionTests.trainIDs[1...3])
+            let expectedRange = TimetableCellRange(
+                anchorCell: anchorCell,
+                focusedCell: targetCell
             )
-            #expect(cell == expected)
+            #expect(selection.trainIDs == expectedTrainIDs)
+            #expect(selection.cellRange == expectedRange)
+        }
+
+        @Test("列ヘッダから選んだ場合、セルの矩形が無くなる")
+        func extendTrainSelectionClearsCellRange() {
+            let selection = EditorSelection()
+            selection.focus(Self.cell(trainIndex: 0, stationIndex: 0))
+
+            selection.extendTrainSelection(
+                to: EditorSelectionTests.trainIDs[2],
+                in: EditorSelectionTests.trainIDs
+            )
+
+            #expect(selection.cellRange == nil)
+        }
+
+        @Test("起点のセルの列車が消えた場合、セルの矩形が無くなる")
+        func removeAnchorTrain() {
+            let selection = EditorSelection()
+            selection.focus(Self.cell(trainIndex: 0, stationIndex: 0))
+            selection.extendCellRange(
+                to: Self.cell(trainIndex: 2, stationIndex: 1),
+                in: Self.order
+            )
+
+            selection.removeMissingTrains(keeping: Set(EditorSelectionTests.trainIDs.dropFirst()))
+
+            #expect(selection.cellRange == nil)
         }
     }
 }

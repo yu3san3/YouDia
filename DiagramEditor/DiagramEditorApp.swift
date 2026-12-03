@@ -9,7 +9,7 @@ import SwiftUI
 
 @main
 struct DiagramEditorApp: App {
-    @State private var trainClipboard = TrainClipboard()
+    @State private var timetableClipboard = TimetableClipboard()
 
     var body: some Scene {
         #if os(macOS)
@@ -17,7 +17,7 @@ struct DiagramEditorApp: App {
                 TopView()
                     .environment(\.document, file.document)
                     .environment(\.isDocumentEditable, file.isEditable)
-                    .environment(\.trainClipboard, trainClipboard)
+                    .environment(\.timetableClipboard, timetableClipboard)
             }
             .commands {
                 TimetableCommands()
