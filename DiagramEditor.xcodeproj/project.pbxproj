@@ -22,7 +22,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		EBD863D2293B6E97002D835D /* DiagramEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiagramEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EBD863D2293B6E97002D835D /* YouDia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YouDia.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiagramEditorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -73,7 +73,7 @@
 		EBD863D3293B6E97002D835D /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				EBD863D2293B6E97002D835D /* DiagramEditor.app */,
+				EBD863D2293B6E97002D835D /* YouDia.app */,
 				EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */,
 			);
 			name = Products;
@@ -103,7 +103,7 @@
 				EF6B00032EC0000000000001 /* OuDiaRouteConversion */,
 			);
 			productName = DiagramEditor;
-			productReference = EBD863D2293B6E97002D835D /* DiagramEditor.app */;
+			productReference = EBD863D2293B6E97002D835D /* YouDia.app */;
 			productType = "com.apple.product-type.application";
 		};
 		EBF334A32A6913A10099EE4E /* DiagramEditorTests */ = {
