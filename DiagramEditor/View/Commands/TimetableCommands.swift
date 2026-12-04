@@ -68,7 +68,7 @@ struct TimetableCommands: Commands {
             Button(StationHandling.pass.title) {
                 actions?.setHandling(.pass)
             }
-            .keyboardShortcut("-", modifiers: .control)
+            .keyboardShortcut("-", modifiers: .command)
             .disabled(!canEditCell || !canUseTextEditingKeys)
 
             Button("TogglePassAndStop") {
@@ -80,7 +80,7 @@ struct TimetableCommands: Commands {
             Button(StationHandling.notGoThrough.title) {
                 actions?.setHandling(.notGoThrough)
             }
-            .keyboardShortcut("-", modifiers: [.control, .shift])
+            .keyboardShortcut("-", modifiers: [.command, .shift])
             .disabled(!canEditCell || !canUseTextEditingKeys)
 
             Button(StationHandling.notOperated.title) {
