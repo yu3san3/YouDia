@@ -1,7 +1,7 @@
 import DiagramCore
 import SwiftUI
 
-struct TrainInspectorView: View {
+struct SelectionInspectorView: View {
     let trains: [Train]
     let trainTypes: [TrainType]
     let actions: TimetableEditingActions?
@@ -84,6 +84,22 @@ struct TrainInspectorView: View {
                     }
                     .labelsHidden()
                 }
+
+                if let handlingSummary = actions?.handlingSummary {
+                    StationSection(
+                        handlingSummary: handlingSummary,
+                        timeFieldGroup: actions?.stationTimeFieldGroup,
+                        onSelectHandling: { handling in
+                            actions?.setHandling(handling)
+                        },
+                        onEnterTime: { text, cell in
+                            try? actions?.enterTime(
+                                text,
+                                at: cell
+                            )
+                        }
+                    )
+                }
             }
             .formStyle(.grouped)
             .disabled(actions == nil)
@@ -119,7 +135,7 @@ struct TrainInspectorView: View {
 }
 
 #Preview {
-    TrainInspectorView(
+    SelectionInspectorView(
         trains: Array(Route.sample.timetables[0].downTrains.prefix(1)),
         trainTypes: Route.sample.trainTypes,
         actions: nil,

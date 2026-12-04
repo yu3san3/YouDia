@@ -17,7 +17,7 @@ struct TimetableWorkspaceView: View {
     let selection: EditorSelection
     let actions: TimetableEditingActions?
     var onOpenTrain: (() -> Void)?
-    var onOpenTrainProperties: (() -> Void)?
+    var onOpenSelectionInspector: (() -> Void)?
     var onEditTrainRemark: (() -> Void)?
 
     @State private var timetableFraction: CGFloat = 0.5
@@ -74,7 +74,7 @@ struct TimetableWorkspaceView: View {
                         selection: selection,
                         actions: actions,
                         scrollPosition: timetableScrollPosition,
-                        onOpenTrainProperties: onOpenTrainProperties,
+                        onOpenSelectionInspector: onOpenSelectionInspector,
                         onEditTrainRemark: onEditTrainRemark
                     )
                     .frame(
@@ -118,7 +118,7 @@ struct TimetableWorkspaceView: View {
         let selection: EditorSelection
         let actions: TimetableEditingActions?
         let scrollPosition: CanvasScrollPosition
-        var onOpenTrainProperties: (() -> Void)?
+        var onOpenSelectionInspector: (() -> Void)?
         var onEditTrainRemark: (() -> Void)?
 
         var body: some View {
@@ -129,7 +129,7 @@ struct TimetableWorkspaceView: View {
                 selection: selection,
                 actions: actions,
                 scrollPosition: scrollPosition,
-                onOpenTrainProperties: onOpenTrainProperties,
+                onOpenSelectionInspector: onOpenSelectionInspector,
                 onEditTrainRemark: onEditTrainRemark
             )
             .frame(minWidth: Const.minPaneWidth, minHeight: Const.minPaneHeight)

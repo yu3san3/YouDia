@@ -24,15 +24,15 @@ struct CommittingTextField: View {
         .onAppear {
             draft = text
         }
-        .onChange(of: text) {
-            if !isFocused {
-                draft = text
+        .onChange(of: text) { oldText, newText in
+            let hasUncommittedEdit = isFocused && draft != oldText
+            if !hasUncommittedEdit {
+                draft = newText
             }
         }
         .onChange(of: isFocused) {
             if !isFocused {
                 commit()
-                draft = text
             }
         }
         .onSubmit(commit)
@@ -49,6 +49,9 @@ struct CommittingTextField: View {
         guard draft != text else { return }
 
         onCommit(draft)
+        // 確定に失敗して text が変わらなくても、フォーカスが外れたときに同じ入力をもう一度確定しないよう、draft を text に戻す。
+        // 確定に成功したときは、onChange(of: text) が draft を新しい値にする。
+        draft = text
     }
 }
 

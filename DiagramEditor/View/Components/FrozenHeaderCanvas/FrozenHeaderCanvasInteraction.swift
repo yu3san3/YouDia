@@ -93,9 +93,16 @@ final class CanvasScrollPosition {
 enum CanvasMenuItem {
     case action(
         title: String,
+        checkState: CheckState = .off,
         perform: () -> Void
     )
     case separator
+
+    enum CheckState {
+        case off
+        case on
+        case mixed
+    }
 }
 
 /// キャンバスが前面で選ばれているときに呼ぶ。

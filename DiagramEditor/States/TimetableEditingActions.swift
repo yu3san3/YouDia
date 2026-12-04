@@ -17,6 +17,46 @@ struct TimetableEditingActions {
 
     var hasSelectedTrains: Bool { !selection.trainIDs.isEmpty }
 
+    var handlingSummary: StationHandlingSummary? {
+        guard let handlingTarget else { return nil }
+
+        let stationsByID = Dictionary(
+            uniqueKeysWithValues: document.route.stations.map { ($0.id, $0) }
+        )
+        let targetStations = handlingTarget.stationIDs.compactMap { stationsByID[$0] }
+        let allTrains = document.route.timetable(with: timetableID)?.allTrains ?? []
+        let targetTrains = allTrains.filter { handlingTarget.trainIDs.contains($0.id) }
+        return .init(
+            stations: targetStations,
+            trains: targetTrains
+        )
+    }
+
+    var stationTimeFieldGroup: StationTimeFieldGroup? {
+        guard let handlingTarget else { return nil }
+
+        let stationIDs = handlingTarget.stationIDs
+        let trainIDs = handlingTarget.trainIDs
+        let isSingleStationTime = stationIDs.count == 1 && trainIDs.count == 1
+        guard
+            isSingleStationTime,
+            let stationID = stationIDs.first,
+            let trainID = trainIDs.first
+        else { return nil }
+
+        let station = document.route.stations.first { $0.id == stationID }
+        let train = document.route.timetable(with: timetableID)?.train(with: trainID)
+        guard
+            let station,
+            let train
+        else { return nil }
+
+        return .init(
+            station: station,
+            train: train
+        )
+    }
+
     private var focusedStationID: Station.ID? { selection.focusedCell?.stationID }
 
     private var directionTrains: [Train] {
@@ -122,6 +162,13 @@ struct TimetableEditingActions {
                 )
             }
         }
+    }
+
+    func handlingTargetContains(_ cell: TimetableCell) -> Bool {
+        guard let handlingTarget else { return false }
+
+        return handlingTarget.stationIDs.contains(cell.stationID)
+            && handlingTarget.trainIDs.contains(cell.trainID)
     }
 
     func clearSelectedTimes() {

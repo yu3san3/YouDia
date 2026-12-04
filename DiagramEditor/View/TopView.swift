@@ -100,7 +100,7 @@ struct TopView: View {
                 editorSelection: editorSelection,
                 actions: timetableEditingActions,
                 onOpenTrain: showTimetable,
-                onOpenTrainProperties: {
+                onOpenSelectionInspector: {
                     isInspectorPresented = true
                 },
                 onEditTrainRemark: {
@@ -109,7 +109,7 @@ struct TopView: View {
                 }
             )
             .inspector(isPresented: $isInspectorPresented) {
-                TrainInspectorView(
+                SelectionInspectorView(
                     trains: selectedTrains,
                     trainTypes: document.route.trainTypes,
                     actions: timetableEditingActions,
@@ -131,9 +131,9 @@ struct TopView: View {
                         Button {
                             isInspectorPresented.toggle()
                         } label: {
-                            Label("TrainProperties", systemImage: "sidebar.trailing")
+                            Label("SelectionInspector", systemImage: "sidebar.trailing")
                         }
-                        .help("TrainPropertiesHelp")
+                        .help("SelectionInspectorHelp")
                         #if os(iOS)
                             .keyboardShortcut("i", modifiers: .command)
                         #endif
@@ -223,7 +223,7 @@ struct TopView: View {
         let editorSelection: EditorSelection
         let actions: TimetableEditingActions?
         let onOpenTrain: () -> Void
-        let onOpenTrainProperties: () -> Void
+        let onOpenSelectionInspector: () -> Void
         let onEditTrainRemark: () -> Void
 
         var body: some View {
@@ -245,7 +245,7 @@ struct TopView: View {
                         selection: editorSelection,
                         actions: actions,
                         onOpenTrain: onOpenTrain,
-                        onOpenTrainProperties: onOpenTrainProperties,
+                        onOpenSelectionInspector: onOpenSelectionInspector,
                         onEditTrainRemark: onEditTrainRemark
                     )
                 } else {
