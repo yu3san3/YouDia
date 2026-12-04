@@ -21,8 +21,7 @@ struct TimeTableView: View {
     let selection: EditorSelection
     let actions: TimetableEditingActions?
     let scrollPosition: CanvasScrollPosition
-    var onOpenSelectionInspector: (() -> Void)?
-    var onEditTrainRemark: (() -> Void)?
+    var onOpenSelectionInspector: ((FocusableInspectorField?) -> Void)?
 
     @Environment(\.isDocumentEditable) private var isDocumentEditable
 
@@ -270,8 +269,9 @@ struct TimeTableView: View {
                 handleTrainClick(
                     draggedTrainID,
                     selectionMode: selectionMode,
-                    grid: content.grid,
-                    onDoubleClick: nil
+                    clickCount: 1,
+                    inspectorField: nil,
+                    grid: content.grid
                 )
             }
             drag = .reorderingTrains(dropIndex: content.trainDropIndex(atX: location.point.x))
@@ -357,8 +357,9 @@ struct TimeTableView: View {
                 handleTrainClick(
                     remarkTrainID,
                     selectionMode: selectionMode,
-                    grid: content.grid,
-                    onDoubleClick: clickCount >= 2 ? onEditTrainRemark : nil
+                    clickCount: clickCount,
+                    inspectorField: .remark,
+                    grid: content.grid
                 )
                 return
             }
@@ -387,11 +388,13 @@ struct TimeTableView: View {
                 return
             }
 
+            let headerRow = content.trainHeaderRow(atY: location.point.y)
             handleTrainClick(
                 trainID,
                 selectionMode: selectionMode,
-                grid: content.grid,
-                onDoubleClick: clickCount >= 2 ? onOpenSelectionInspector : nil
+                clickCount: clickCount,
+                inspectorField: inspectorField(of: headerRow),
+                grid: content.grid
             )
         case .corner, .rowHeader:
             selection.selectTrains([])
@@ -401,8 +404,9 @@ struct TimeTableView: View {
     private func handleTrainClick(
         _ trainID: Train.ID,
         selectionMode: ClickSelectionMode,
-        grid: TimetableGrid,
-        onDoubleClick: (() -> Void)?
+        clickCount: Int,
+        inspectorField: FocusableInspectorField?,
+        grid: TimetableGrid
     ) {
         switch selectionMode {
         case .extend:
@@ -414,7 +418,19 @@ struct TimeTableView: View {
             selection.toggleTrain(trainID)
         case .replace:
             selection.selectTrain(trainID)
-            onDoubleClick?()
+            if clickCount >= 2 {
+                onOpenSelectionInspector?(inspectorField)
+            }
+        }
+    }
+
+    private func inspectorField(
+        of headerRow: TimetableCanvasContent.TrainHeaderRow?
+    ) -> FocusableInspectorField? {
+        switch headerRow {
+        case .number: .number
+        case .name: .name
+        case .trainType, nil: nil
         }
     }
 

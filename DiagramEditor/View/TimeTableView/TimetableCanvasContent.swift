@@ -130,6 +130,16 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
+    /// `y` は列見出しの y 座標
+    func trainHeaderRow(atY y: CGFloat) -> TrainHeaderRow? {
+        switch y {
+        case 0..<Const.rowHeight: .number
+        case Const.rowHeight..<(Const.rowHeight * 2): .trainType
+        case (Const.rowHeight * 2)..<columnHeaderHeight: .name
+        default: nil
+        }
+    }
+
     func trainID(inRemarkAt point: CGPoint) -> Train.ID? {
         guard (remarkY..<bodySize.height).contains(point.y) else { return nil }
 
@@ -625,5 +635,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         context.setLineWidth(Const.borderWidth)
         context.addRects(rects.map { $0.insetBy(dx: inset, dy: inset) })
         context.strokePath()
+    }
+}
+
+extension TimetableCanvasContent {
+    enum TrainHeaderRow {
+        case number
+        case trainType
+        case name
     }
 }

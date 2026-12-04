@@ -129,21 +129,24 @@ struct RouteTimeInputTests {
         #expect(stationTime == StationSpec.stop(departure: "11:01").stationTime)
     }
 
-    @Test("経由なしの駅に時刻を入力した場合、エラーになり時刻は変わらない")
-    func enterTimeAtNotGoThroughStation() {
+    @Test("経由なしの駅に時刻を入力した場合、停車になり時刻が入る")
+    func enterTimeAtNotGoThroughStation() throws {
         var fixture = Self.makeRouteFixture(secondStation: .notGoThrough)
 
-        #expect(throws: RouteEditingError.invalidTimeInput("1100")) {
-            try fixture.route.enterTime(
-                "1100",
-                ofTrain: fixture.trainID,
-                in: fixture.timetableID,
-                at: fixture.stationIDs[1],
-                kind: .arrival
-            )
-        }
+        try fixture.route.enterTime(
+            "1100",
+            ofTrain: fixture.trainID,
+            in: fixture.timetableID,
+            at: fixture.stationIDs[1],
+            kind: .arrival
+        )
+
         let stationTime = fixture.train(with: fixture.trainID).stationTimes[fixture.stationIDs[1]]
-        #expect(stationTime == StationSpec.notGoThrough.stationTime)
+        let expectedStationTime = StationTime(
+            handling: .stop,
+            arrival: .init(hour: 11, minute: 0)
+        )
+        #expect(stationTime == expectedStationTime)
     }
 
     struct LaterTimeShiftingTests {

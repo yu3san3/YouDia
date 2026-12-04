@@ -1602,22 +1602,6 @@
         }
       }
     },
-    "NormalizeStationTimesHelp" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moves arrival or departure times of the selected stations to match their time format."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選んだ駅で、着時刻と発時刻のうち片方だけの時刻を、駅時刻形式に合わせて移します。"
-          }
-        }
-      }
-    },
     "NoTrainSelected" : {
       "localizations" : {
         "en" : {
@@ -2270,6 +2254,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "駅の扱い"
+          }
+        }
+      }
+    },
+    "StationMenu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Station"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅"
           }
         }
       }

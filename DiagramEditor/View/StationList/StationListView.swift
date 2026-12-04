@@ -10,8 +10,14 @@ struct StationListView: View {
 
     @State private var selection: Set<Station.ID> = []
 
-    private var selectedIndices: IndexSet {
-        IndexSet(stations.indices.filter { selection.contains(stations[$0].id) })
+    private var actions: StationEditingActions? {
+        guard isDocumentEditable else { return nil }
+
+        return .init(
+            document: document,
+            undoManager: undoManager,
+            selection: $selection
+        )
     }
 
     var body: some View {
@@ -109,18 +115,49 @@ struct StationListView: View {
             }
             .width(70)
         }
+        .contextMenu(forSelectionType: Station.ID.self) { stationIDs in
+            if let actions {
+                Button("AddStation") {
+                    actions.insertStation(after: stationIDs)
+                }
+
+                if !stationIDs.isEmpty {
+                    Button("DeleteStation") {
+                        actions.removeStations(stationIDs)
+                    }
+
+                    Button("MoveUp") {
+                        actions.moveStations(
+                            stationIDs,
+                            by: -1
+                        )
+                    }
+
+                    Button("MoveDown") {
+                        actions.moveStations(
+                            stationIDs,
+                            by: 1
+                        )
+                    }
+                }
+            }
+        }
         .disabled(!isDocumentEditable)
         .toolbar {
-            if isDocumentEditable {
+            if let actions {
                 ToolbarItemGroup {
-                    Button(action: insertStation) {
+                    Button {
+                        actions.insertStation(after: selection)
+                    } label: {
                         Label(
                             "AddStation",
                             systemImage: "plus"
                         )
                     }
 
-                    Button(action: removeSelectedStations) {
+                    Button {
+                        actions.removeStations(selection)
+                    } label: {
                         Label(
                             "DeleteStation",
                             systemImage: "minus"
@@ -129,45 +166,34 @@ struct StationListView: View {
                     .disabled(selection.isEmpty)
 
                     Button {
-                        moveSelectedStations(by: -1)
+                        actions.moveStations(
+                            selection,
+                            by: -1
+                        )
                     } label: {
                         Label(
                             "MoveUp",
                             systemImage: "arrow.up"
                         )
                     }
-                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                     .disabled(selection.isEmpty)
 
                     Button {
-                        moveSelectedStations(by: 1)
+                        actions.moveStations(
+                            selection,
+                            by: 1
+                        )
                     } label: {
                         Label(
                             "MoveDown",
                             systemImage: "arrow.down"
                         )
                     }
-                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
-                    .disabled(selection.isEmpty)
-
-                    Button(action: reverseStations) {
-                        Label(
-                            "ReverseStations",
-                            systemImage: "arrow.up.arrow.down"
-                        )
-                    }
-
-                    Button(action: moveTimesToShownKindAtSelectedStations) {
-                        Label(
-                            "NormalizeStationTimes",
-                            systemImage: "wand.and.stars"
-                        )
-                    }
-                    .help("NormalizeStationTimesHelp")
                     .disabled(selection.isEmpty)
                 }
             }
         }
+        .focusedSceneValue(\.stationEditingActions, actions)
     }
 
     private func binding<Value>(
@@ -216,66 +242,6 @@ struct StationListView: View {
                 stationID,
                 body
             )
-        }
-    }
-
-    private func insertStation() {
-        let index = selectedIndices.last.map { $0 + 1 } ?? stations.count
-        let station = Station(name: String(localized: "NewStation"))
-        document.edit(
-            "AddStation",
-            undoManager: undoManager
-        ) { route in
-            route.insertStation(
-                station,
-                at: index
-            )
-        }
-        selection = [station.id]
-    }
-
-    private func removeSelectedStations() {
-        let stationIDs = selection
-        document.edit(
-            "DeleteStation",
-            undoManager: undoManager
-        ) { route in
-            route.removeStations(stationIDs)
-        }
-        selection = []
-    }
-
-    private func moveSelectedStations(by offset: Int) {
-        let stationIDs = selection
-        document.edit(
-            "MoveStation",
-            undoManager: undoManager
-        ) { route in
-            route.moveStations(
-                stationIDs,
-                by: offset
-            )
-        }
-    }
-
-    private func moveTimesToShownKindAtSelectedStations() {
-        let stationIDs = selection
-        try? document.edit(
-            "NormalizeStationTimes",
-            undoManager: undoManager
-        ) { route in
-            for stationID in stationIDs {
-                try route.moveTimesToShownKind(at: stationID)
-            }
-        }
-    }
-
-    private func reverseStations() {
-        document.edit(
-            "ReverseStations",
-            undoManager: undoManager
-        ) { route in
-            route.reverseStations()
         }
     }
 }
