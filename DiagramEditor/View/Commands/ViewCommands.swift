@@ -88,7 +88,7 @@ struct ViewCommands: Commands {
             Divider()
 
             Toggle(
-                "TrainProperties",
+                "SelectionInspector",
                 isOn: isInspectorPresented ?? .constant(false)
             )
             .keyboardShortcut("i", modifiers: .command)

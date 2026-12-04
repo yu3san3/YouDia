@@ -9,13 +9,19 @@ import DiagramCore
 import SwiftUI
 
 struct TimeTableView: View {
+    private enum Const {
+        static let trainReorderAutoscrollEdgeWidth: CGFloat = 24
+        /// 端の列や行で選択を止められるよう、セルの幅と行の高さより十分狭くする。
+        static let cellSelectionAutoscrollEdgeWidth: CGFloat = 4
+    }
+
     let route: Route
     let timetableID: Timetable.ID
     let direction: TrainDirection
     let selection: EditorSelection
     let actions: TimetableEditingActions?
     let scrollPosition: CanvasScrollPosition
-    var onOpenTrainProperties: (() -> Void)?
+    var onOpenSelectionInspector: (() -> Void)?
     var onEditTrainRemark: (() -> Void)?
 
     @Environment(\.isDocumentEditable) private var isDocumentEditable
@@ -24,7 +30,7 @@ struct TimeTableView: View {
     @State private var editingCell: EditingCell?
     @State private var revealRequest: CanvasRevealRequest?
     @State private var needsReveal = false
-    @State private var trainDropIndex: Int?
+    @State private var drag: TimetableDrag?
 
     private var gridInput: TimetableGrid.Input {
         .init(
@@ -42,10 +48,37 @@ struct TimeTableView: View {
             canCopy: actions.hasSelectedTrains,
             canCut: actions.hasSelectedTrains,
             canPaste: actions.canPaste,
-            copy: actions.copySelectedTrains,
-            cut: actions.cutSelectedTrains,
-            paste: actions.pasteTrains
+            copy: actions.copy,
+            cut: actions.cut,
+            paste: actions.paste
         )
+    }
+
+    /// 列車の並べ替えは列見出しから始めるため、縦にスクロールすると表が勝手に動く。
+    private var autoscroll: CanvasAutoscroll? {
+        switch drag {
+        case .reorderingTrains:
+            .init(
+                axes: .horizontal,
+                edgeWidth: Const.trainReorderAutoscrollEdgeWidth
+            )
+
+        case .selectingCells:
+            .init(
+                axes: [.horizontal, .vertical],
+                edgeWidth: Const.cellSelectionAutoscrollEdgeWidth
+            )
+
+        case nil:
+            nil
+        }
+    }
+
+    private var cursor: CanvasCursor {
+        switch drag {
+        case .reorderingTrains: .closedHand
+        case .selectingCells, nil: .arrow
+        }
     }
 
     var body: some View {
@@ -54,8 +87,9 @@ struct TimeTableView: View {
                 let content = TimetableCanvasContent(
                     grid: grid,
                     selectedTrainIDs: selection.trainIDs,
+                    selectedCellRange: selection.cellRange,
                     focusedCell: selection.focusedCell,
-                    trainDropIndex: trainDropIndex
+                    trainDropIndex: drag?.trainDropIndex
                 )
 
                 FrozenHeaderCanvas(
@@ -67,7 +101,7 @@ struct TimeTableView: View {
                             content: content
                         )
                     },
-                    autoscrollsWhileDragging: trainDropIndex != nil,
+                    autoscroll: autoscroll,
                     onKeyPress: { keyPress in
                         handle(
                             keyPress,
@@ -80,7 +114,7 @@ struct TimeTableView: View {
                             content: content
                         )
                     },
-                    cursor: trainDropIndex == nil ? .arrow : .closedHand,
+                    cursor: cursor,
                     editingField: editingField(content: content),
                     revealRequest: revealRequest,
                     pasteboardActions: pasteboardActions
@@ -100,9 +134,13 @@ struct TimeTableView: View {
             }
         }
         .onChange(of: selection.focusedCell) {
+            guard drag != .selectingCells else { return }
+
             reveal(content: grid.map { TimetableCanvasContent(grid: $0) })
         }
         .onChange(of: selection.trainIDs) {
+            guard drag != .selectingCells else { return }
+
             reveal(content: grid.map { TimetableCanvasContent(grid: $0) })
         }
     }
@@ -143,7 +181,22 @@ struct TimeTableView: View {
                 clickCount: clickCount,
                 content: content
             )
+
         case let .secondaryClick(location):
+            let clickedCell = bodyCell(
+                at: location,
+                content: content
+            )
+            if let clickedCell,
+                let actions
+            {
+                let keepsSelection = actions.keepsSelection(onSecondaryClickAt: clickedCell)
+                if !keepsSelection {
+                    selection.focus(clickedCell)
+                }
+                return
+            }
+
             let trainID = trainID(
                 at: location,
                 content: content
@@ -153,38 +206,124 @@ struct TimeTableView: View {
             if !selection.trainIDs.contains(trainID) {
                 selection.selectTrain(trainID)
             }
+
         case let .dragBegan(location, modifiers):
-            let trainID = draggableTrainID(
+            beginDrag(
                 at: location,
+                selectionMode: .init(modifiers),
                 content: content
             )
-            guard let trainID else { return }
 
-            if !selection.trainIDs.contains(trainID) {
+        case let .dragChanged(_, bodyPoint):
+            switch drag {
+            case .reorderingTrains:
+                let dropIndex = content.trainDropIndex(atX: bodyPoint.x)
+                if drag?.trainDropIndex != dropIndex {
+                    drag = .reorderingTrains(dropIndex: dropIndex)
+                }
+
+            case .selectingCells:
+                extendCellRange(
+                    to: bodyPoint,
+                    content: content
+                )
+
+            case nil:
+                break
+            }
+
+        case let .dragEnded(_, bodyPoint):
+            let endedDrag = drag
+            drag = nil
+            switch endedDrag {
+            case .reorderingTrains:
+                let dropIndex = content.trainDropIndex(atX: bodyPoint.x)
+                actions?.moveSelectedTrains(toOffset: dropIndex)
+
+            case .selectingCells:
+                extendCellRange(
+                    to: bodyPoint,
+                    content: content
+                )
+                reveal(content: content)
+
+            case nil:
+                break
+            }
+
+        case .dragCancelled:
+            drag = nil
+        }
+    }
+
+    private func beginDrag(
+        at location: CanvasLocation,
+        selectionMode: ClickSelectionMode,
+        content: TimetableCanvasContent
+    ) {
+        let draggedTrainID = draggableTrainID(
+            at: location,
+            content: content
+        )
+        if let draggedTrainID {
+            if !selection.trainIDs.contains(draggedTrainID) {
                 handleTrainClick(
-                    trainID,
-                    selectionMode: .init(modifiers),
+                    draggedTrainID,
+                    selectionMode: selectionMode,
                     grid: content.grid,
                     onDoubleClick: nil
                 )
             }
-            trainDropIndex = content.trainDropIndex(atX: location.point.x)
-        case let .dragChanged(_, bodyPoint):
-            guard trainDropIndex != nil else { return }
-
-            let dropIndex = content.trainDropIndex(atX: bodyPoint.x)
-            if trainDropIndex != dropIndex {
-                trainDropIndex = dropIndex
-            }
-        case let .dragEnded(_, bodyPoint):
-            guard trainDropIndex != nil else { return }
-
-            trainDropIndex = nil
-            let dropIndex = content.trainDropIndex(atX: bodyPoint.x)
-            actions?.moveSelectedTrains(toOffset: dropIndex)
-        case .dragCancelled:
-            trainDropIndex = nil
+            drag = .reorderingTrains(dropIndex: content.trainDropIndex(atX: location.point.x))
+            return
         }
+
+        switch selectionMode {
+        case .toggle:
+            // ⌘ + クリックが少し動いてドラッグになっても、クリックと同じく列車の選択を切り替える。
+            let toggledTrainID = trainID(
+                at: location,
+                content: content
+            )
+            if let toggledTrainID {
+                selection.toggleTrain(toggledTrainID)
+            }
+
+        case .extend, .replace:
+            let cell = location.region == .body ? content.cell(at: location.point) : nil
+            let isEditing = editingCell != nil
+            guard
+                let cell,
+                !isEditing
+            else { return }
+
+            if selectionMode == .extend {
+                selection.extendCellRange(
+                    to: cell,
+                    in: content.grid.cellOrder
+                )
+            } else {
+                selection.focus(cell)
+            }
+            drag = .selectingCells
+        }
+    }
+
+    private func extendCellRange(
+        to bodyPoint: CGPoint,
+        content: TimetableCanvasContent
+    ) {
+        let cell = content.nearestCell(to: bodyPoint)
+        let isFocusedCell = cell == selection.focusedCell
+        guard
+            let cell,
+            !isFocusedCell
+        else { return }
+
+        selection.extendCellRange(
+            to: cell,
+            in: content.grid.cellOrder
+        )
     }
 
     private func draggableTrainID(
@@ -229,9 +368,9 @@ struct TimeTableView: View {
 
             switch selectionMode {
             case .extend:
-                extendSelection(
-                    to: cell.trainID,
-                    grid: content.grid
+                selection.extendCellRange(
+                    to: cell,
+                    in: content.grid.cellOrder
                 )
             case .toggle:
                 selection.toggleTrain(cell.trainID)
@@ -252,7 +391,7 @@ struct TimeTableView: View {
                 trainID,
                 selectionMode: selectionMode,
                 grid: content.grid,
-                onDoubleClick: clickCount >= 2 ? onOpenTrainProperties : nil
+                onDoubleClick: clickCount >= 2 ? onOpenSelectionInspector : nil
             )
         case .corner, .rowHeader:
             selection.selectTrains([])
@@ -267,7 +406,7 @@ struct TimeTableView: View {
     ) {
         switch selectionMode {
         case .extend:
-            extendSelection(
+            extendTrainSelection(
                 to: trainID,
                 grid: grid
             )
@@ -279,13 +418,13 @@ struct TimeTableView: View {
         }
     }
 
-    private func extendSelection(
+    private func extendTrainSelection(
         to trainID: Train.ID,
         grid: TimetableGrid
     ) {
-        selection.extendSelection(
+        selection.extendTrainSelection(
             to: trainID,
-            in: grid.trainColumns.map(\.trainID)
+            in: grid.cellOrder.trainIDs
         )
     }
 
@@ -324,7 +463,7 @@ struct TimeTableView: View {
             ]
         }
 
-        return [
+        let trainItems: [CanvasMenuItem] = [
             .action(
                 title: String(localized: "InsertTrainBefore"),
                 perform: { actions.insertNewTrain(.before(trainID)) }
@@ -343,71 +482,83 @@ struct TimeTableView: View {
                 perform: actions.removeSelectedTrains
             ),
         ]
+
+        let showsHandlingItems =
+            bodyCell(
+                at: location,
+                content: content
+            ) != nil
+        let handlingSummary = actions.handlingSummary
+        guard
+            showsHandlingItems,
+            let handlingSummary
+        else { return trainItems }
+
+        let handlingItems: [CanvasMenuItem] = StationHandling.displayOrder.map { handling in
+            let coverage = handlingSummary.coverage(of: handling)
+            let checkState: CanvasMenuItem.CheckState =
+                switch coverage {
+                case .everyTarget: .on
+                case .someTargets: .mixed
+                case .noTarget: .off
+                }
+            return .action(
+                title: String(localized: handling.title),
+                checkState: checkState,
+                perform: { actions.setHandling(handling) }
+            )
+        }
+        return handlingItems + [.separator] + trainItems
+    }
+
+    private func bodyCell(
+        at location: CanvasLocation,
+        content: TimetableCanvasContent
+    ) -> TimetableCell? {
+        guard location.region == .body else { return nil }
+
+        return content.cell(at: location.point)
     }
 
     private func handle(
         _ keyPress: CanvasKeyPress,
         grid: TimetableGrid
     ) -> KeyPress.Result {
-        guard let focusedCell = selection.focusedCell else {
-            let isFocusStartKey = keyPress.key == .rightArrow || keyPress.key == .downArrow
-            let firstCell = grid.trainColumns.first.flatMap { column in
-                TimetableCell.first(
-                    of: column.trainID,
-                    stations: route.stations,
-                    direction: direction
-                )
-            }
-            guard
-                isFocusStartKey,
-                let firstCell
-            else { return .ignored }
+        let response = TimetableKeyResponse(
+            keyPress,
+            focusedCell: selection.focusedCell,
+            cellOrder: grid.cellOrder
+        )
+        switch response {
+        case let .focus(cell):
+            selection.focus(cell)
 
-            selection.focus(firstCell)
-            return .handled
-        }
+        case let .extendCellRange(cell):
+            selection.extendCellRange(
+                to: cell,
+                in: grid.cellOrder
+            )
 
-        let move: TimetableGrid.CellMove?
-        switch keyPress.key {
-        case .upArrow: move = .up
-        case .downArrow: move = .down
-        case .leftArrow: move = .left
-        case .rightArrow: move = .right
-        case .tab: move = keyPress.modifiers.contains(.shift) ? .left : .right
-        case .returnKey:
-            beginEditing(focusedCell)
-            return .handled
-        case .escape:
+        case let .beginEditing(cell, initialText):
+            beginEditing(
+                cell,
+                initialText: initialText
+            )
+
+        case .clearFocus:
             selection.focus(nil)
-            return .handled
-        case .delete:
+
+        case .clearSelectedTimes:
             guard let actions else { return .ignored }
 
-            actions.clearFocusedTime()
-            return .handled
-        case let .character(character):
-            let isTimeCharacter =
-                character.isASCII
-                && (character.isNumber
-                    || character == ":")
-            guard
-                isTimeCharacter,
-                keyPress.modifiers.isDisjoint(with: [.command, .control, .option])
-            else { return .ignored }
+            actions.clearSelectedTimes()
 
-            beginEditing(
-                focusedCell,
-                initialText: String(character)
-            )
-            return .handled
+        case .consumeWithoutChange:
+            break
+
+        case .passThrough:
+            return .ignored
         }
-
-        guard
-            let move,
-            let movedCell = grid.cell(movedFrom: focusedCell, by: move)
-        else { return .handled }
-
-        selection.focus(movedCell)
         return .handled
     }
 
@@ -446,14 +597,19 @@ struct TimeTableView: View {
             }
         }
 
-        let gridMove: TimetableGrid.CellMove? =
+        let gridMove: TimetableCellOrder.CellMove? =
             switch move {
             case .nextRow: .down
             case .nextColumn: .right
             case .previousColumn: .left
             case .none: nil
             }
-        let movedCell = gridMove.flatMap { grid?.cell(movedFrom: cell, by: $0) }
+        let movedCell = gridMove.flatMap { move in
+            grid?.cellOrder.cell(
+                movedFrom: cell,
+                by: move
+            )
+        }
         if let movedCell {
             selection.focus(movedCell)
         }
@@ -485,6 +641,18 @@ struct TimeTableView: View {
             bodyRect: target.rect,
             placement: target.placement
         )
+    }
+}
+
+private enum TimetableDrag: Equatable {
+    case reorderingTrains(dropIndex: Int)
+    case selectingCells
+
+    var trainDropIndex: Int? {
+        switch self {
+        case let .reorderingTrains(dropIndex): dropIndex
+        case .selectingCells: nil
+        }
     }
 }
 

@@ -82,6 +82,54 @@ struct RouteEditingTests {
         }
     }
 
+    struct InsertStationTests {
+        @Test(
+            "駅を挿入した場合、挿入した駅の扱いが、前後の駅の扱いに応じて通過・経由なし・運行なしになる",
+            arguments: [
+                (
+                    StationSpec.stop(departure: "10:00"),
+                    StationSpec.stop(arrival: "10:10"),
+                    StationSpec.pass
+                ),
+                (.pass, .notGoThrough, .notGoThrough),
+                (.stop(departure: "10:00"), .notOperated, .notOperated),
+            ]
+        )
+        func insertStationBetween(
+            previous: StationSpec,
+            next: StationSpec,
+            expected: StationSpec
+        ) {
+            var fixture = RouteFixture.make(
+                stationCount: 2,
+                trains: [.init(times: [previous, next])]
+            )
+            let station = Station(name: "新駅")
+
+            fixture.route.insertStation(
+                station,
+                at: 1
+            )
+
+            let insertedTime = fixture.train(with: fixture.trainID).stationTimes[station.id]
+            #expect(insertedTime == expected.stationTime)
+        }
+
+        @Test("終点の外側に駅を挿入した場合、挿入した駅が運行なしになる")
+        func insertStationAtEnd() {
+            var fixture = RouteFixture.makeStoppingEverywhere(stationCount: 2)
+            let station = Station(name: "新駅")
+
+            fixture.route.insertStation(
+                station,
+                at: 2
+            )
+
+            let insertedTime = fixture.train(with: fixture.trainID).stationTimes[station.id]
+            #expect(insertedTime == nil)
+        }
+    }
+
     struct RemoveStationTests {
         @Test("駅を削除した場合、全列車のその駅の時刻も消え、ほかの駅の時刻は残る")
         func removeStation() {

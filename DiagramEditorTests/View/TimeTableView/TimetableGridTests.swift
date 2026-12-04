@@ -108,6 +108,100 @@ struct TimetableGridTests {
         #expect(times == ["･･", "1000", "ﾚ", "⚪︎", "1010", "･･", "･･"])
     }
 
+    struct BranchLineTests {
+        private let trainType = TrainType(name: "普通")
+        private let stations: [Station] = [
+            .init(name: "A", timeFormat: .departure),
+            .init(name: "分岐", timeFormat: .arrivalAndDeparture),
+            .init(name: "支線", timeFormat: .arrivalForDown, hasBoundaryLine: true),
+            .init(name: "分岐", timeFormat: .arrivalAndDeparture),
+            .init(name: "B", timeFormat: .departure),
+        ]
+
+        @Test(
+            "支線を経由しない列車の場合、分岐駅の経由なしの区間に接する時刻欄の文字列が経由なしの記号になる",
+            arguments: [
+                (TrainDirection.down, ["1000", "1005", "||", "||", "||", "1006", "1010"]),
+                (TrainDirection.up, ["1000", "1005", "||", "||", "||", "1006", "1010"]),
+            ]
+        )
+        func notGoThroughAtJunction(
+            direction: TrainDirection,
+            expectedTimes: [String]
+        ) {
+            let orderedStations = Route.stations(stations, inOrderOf: direction)
+            let time = { (minute: Int) in TrainTime(hour: 10, minute: minute) }
+            let train = Train(
+                direction: direction,
+                trainTypeID: trainType.id,
+                stationTimes: [
+                    orderedStations[0].id: .init(handling: .stop, departure: time(0)),
+                    orderedStations[1].id: .init(handling: .stop, arrival: time(5)),
+                    orderedStations[2].id: .init(handling: .notGoThrough),
+                    orderedStations[3].id: .init(handling: .stop, departure: time(6)),
+                    orderedStations[4].id: .init(handling: .stop, departure: time(10)),
+                ]
+            )
+
+            let grid = TimetableGrid(
+                stations: stations,
+                trains: [train],
+                trainTypes: [trainType],
+                direction: direction
+            )
+
+            let times = grid.trainColumns.first?.times
+            #expect(times == expectedTimes)
+        }
+
+        @Test(
+            "境界線を持つ駅がある場合、境界線を引く駅の行が、下りでは境界線を持つ駅、上りではその 1 つ上の駅になる",
+            arguments: [
+                (TrainDirection.down, 2),
+                (TrainDirection.up, 1),
+            ]
+        )
+        func boundaryLine(
+            direction: TrainDirection,
+            expectedRowIndex: Int
+        ) {
+            let grid = TimetableGrid(
+                stations: stations,
+                trains: [],
+                trainTypes: [trainType],
+                direction: direction
+            )
+
+            let rowIndices = grid.stationRows.indices.filter { index in
+                grid.stationRows[index].hasBoundaryLineBelow
+            }
+            #expect(rowIndices == [expectedRowIndex])
+        }
+
+        @Test(
+            "最後の駅だけが境界線を持つ場合、下りでも上りでもどの行にも区切り線を引かない",
+            arguments: [
+                TrainDirection.down,
+                TrainDirection.up,
+            ]
+        )
+        func lastStationBoundaryLine(direction: TrainDirection) {
+            let stations: [Station] = [
+                .init(name: "A", timeFormat: .departure),
+                .init(name: "B", timeFormat: .arrivalAndDeparture, hasBoundaryLine: true),
+            ]
+            let grid = TimetableGrid(
+                stations: stations,
+                trains: [],
+                trainTypes: [trainType],
+                direction: direction
+            )
+
+            let hasNoBoundaryLine = grid.stationRows.allSatisfy { !$0.hasBoundaryLineBelow }
+            #expect(hasNoBoundaryLine)
+        }
+    }
+
     @Test("終着駅を時刻なしで通過する場合、終着駅の発の欄の文字列が通過の記号になる")
     func passingTerminal() {
         let stations: [Station] = [
@@ -132,5 +226,34 @@ struct TimetableGridTests {
 
         let times = grid.trainColumns.first?.times
         #expect(times == ["1000", "ﾚ", "ﾚ"])
+    }
+
+    @Test("経由なしの駅に時刻が記録されている場合、その欄の文字列が時刻になる")
+    func notGoThroughWithTime() {
+        let station = Station(
+            name: "A",
+            timeFormat: .departure,
+            scale: .major
+        )
+        let train = Train(
+            direction: .down,
+            trainTypeID: trainType.id,
+            stationTimes: [
+                station.id: .init(
+                    handling: .notGoThrough,
+                    departure: TrainTime(hour: 10, minute: 0)
+                )
+            ]
+        )
+
+        let grid = TimetableGrid(
+            stations: [station],
+            trains: [train],
+            trainTypes: [trainType],
+            direction: .down
+        )
+
+        let times = grid.trainColumns.first?.times
+        #expect(times == ["1000"])
     }
 }

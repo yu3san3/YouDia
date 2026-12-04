@@ -2,8 +2,10 @@ import DiagramCore
 
 struct TimetableGrid: Sendable {
     let stationRows: [StationRow]
-    let timeRows: [TimeRow]
     let trainColumns: [TrainColumn]
+    let cellOrder: TimetableCellOrder
+
+    var timeRows: [StationTimeReference] { cellOrder.rows }
 
     init(
         stations: [Station],
@@ -12,21 +14,31 @@ struct TimetableGrid: Sendable {
         direction: TrainDirection
     ) {
         let orderedStations = Route.stations(stations, inOrderOf: direction)
-        let stationRows = orderedStations.map { station in
-            StationRow(
+        let stationRows = orderedStations.indices.map { index in
+            let station = orderedStations[index]
+            let nextIndex = index + 1
+            let nextStation =
+                orderedStations.indices.contains(nextIndex) ? orderedStations[nextIndex] : nil
+            let stationWithBoundaryLine = direction == .down ? station : nextStation
+            let hasBoundaryLineBelow =
+                nextStation != nil && stationWithBoundaryLine?.hasBoundaryLine == true
+            return StationRow(
                 stationID: station.id,
                 name: station.name,
-                timeKinds: station.timeFormat.timeKinds(for: direction)
+                timeKinds: station.timeFormat.timeKinds(for: direction),
+                hasBoundaryLineBelow: hasBoundaryLineBelow
             )
         }
-        let timeRows = stationRows.flatMap { stationRow in
-            stationRow.timeKinds.map { TimeRow(stationID: stationRow.stationID, kind: $0) }
-        }
+        let cellOrder = TimetableCellOrder(
+            stations: stations,
+            trainIDs: trains.map(\.id),
+            direction: direction
+        )
 
         let orderedStationIDs = orderedStations.map(\.id)
 
         self.stationRows = stationRows
-        self.timeRows = timeRows
+        self.cellOrder = cellOrder
         self.trainColumns = trains.map { train in
             let trainType = trainTypes.first { $0.id == train.trainTypeID }
             let originStationID = train.originStationID(in: orderedStationIDs)
@@ -40,21 +52,41 @@ struct TimetableGrid: Sendable {
                 name: [train.name, train.suffixNumber.isEmpty ? "" : "\(train.suffixNumber)号"]
                     .filter { !$0.isEmpty }
                     .joined(separator: " "),
-                times: timeRows.map { timeRow in
+                times: cellOrder.rows.map { timeRow in
                     let stationTime = train.stationTimes[timeRow.stationID]
+                    let recordedTime = stationTime?.time(of: timeRow.kind)
+                    // 経由なしの駅でも、読み込んだファイルに時刻があれば表示する。
+                    if let recordedTime {
+                        return recordedTime.timetableText
+                    }
+
+                    let entry = StationTimeEntry(
+                        stationTime,
+                        kind: timeRow.kind
+                    )
+                    let isTimeOmitted = recordedTime == nil
                     let isArrivalAtOrigin =
                         timeRow.kind == .arrival && timeRow.stationID == originStationID
                     let isDepartureFromTerminal =
                         timeRow.kind == .departure && timeRow.stationID == terminalStationID
-                    let isStopWithoutTime =
-                        stationTime?.handling == .stop
-                        && stationTime?.time(of: timeRow.kind) == nil
+                    let isStopWithoutTime = stationTime?.handling == .stop && isTimeOmitted
                     let isOutsideRun =
                         (isArrivalAtOrigin || isDepartureFromTerminal) && isStopWithoutTime
-                    return Self.text(
-                        of: isOutsideRun ? nil : stationTime,
-                        kind: timeRow.kind
+                    let facesNotGoThrough = Self.facesNotGoThrough(
+                        timeRow,
+                        of: train,
+                        orderedStationIDs: orderedStationIDs
                     )
+                    let hasStationTime = stationTime != nil
+                    let showsNotGoThrough =
+                        hasStationTime
+                        && facesNotGoThrough
+                        && isTimeOmitted
+                        && !isOutsideRun
+                    if showsNotGoThrough {
+                        return Self.notGoThroughText
+                    }
+                    return Self.text(of: isOutsideRun ? .notOperated : entry)
                 },
                 remark: train.remark
             )
@@ -70,54 +102,34 @@ struct TimetableGrid: Sendable {
         )
     }
 
-    func cell(
-        movedFrom cell: TimetableCell,
-        by move: CellMove
-    ) -> TimetableCell? {
-        let columnIndex = trainColumns.firstIndex { $0.trainID == cell.trainID }
-        let rowIndex = timeRows.firstIndex(of: .init(stationID: cell.stationID, kind: cell.kind))
-        guard
-            let columnIndex,
-            let rowIndex
-        else { return nil }
-
-        let (newColumnIndex, newRowIndex) =
-            switch move {
-            case .up: (columnIndex, rowIndex - 1)
-            case .down: (columnIndex, rowIndex + 1)
-            case .left: (columnIndex - 1, rowIndex)
-            case .right: (columnIndex + 1, rowIndex)
-            }
-        let isColumnInRange = trainColumns.indices.contains(newColumnIndex)
-        let isRowInRange = timeRows.indices.contains(newRowIndex)
-        guard
-            isColumnInRange,
-            isRowInRange
-        else { return nil }
-
-        let timeRow = timeRows[newRowIndex]
-        return .init(
-            trainID: trainColumns[newColumnIndex].trainID,
-            stationID: timeRow.stationID,
-            kind: timeRow.kind
-        )
+    private static func text(of entry: StationTimeEntry) -> String {
+        switch entry {
+        case .notOperated: "･･"
+        case .notGoThrough: notGoThroughText
+        case let .pass(time): time?.timetableText ?? "ﾚ"
+        case let .stop(time): time?.timetableText ?? "⚪︎"
+        }
     }
 
-    static func text(
-        of stationTime: StationTime?,
-        kind: StationTime.TimeKind
-    ) -> String {
-        guard let stationTime else { return "･･" }
+    private static let notGoThroughText = "||"
 
-        let time = stationTime.time(of: kind)
-        if let time {
-            return time.timetableText
-        }
-        switch stationTime.handling {
-        case .stop: return "⚪︎"
-        case .pass: return "ﾚ"
-        case .notGoThrough: return "||"
-        }
+    private static func facesNotGoThrough(
+        _ timeRow: StationTimeReference,
+        of train: Train,
+        orderedStationIDs: [Station.ID]
+    ) -> Bool {
+        let stationIndex = orderedStationIDs.firstIndex(of: timeRow.stationID)
+        guard let stationIndex else { return false }
+
+        let neighborIndex =
+            switch timeRow.kind {
+            case .arrival: stationIndex - 1
+            case .departure: stationIndex + 1
+            }
+        guard orderedStationIDs.indices.contains(neighborIndex) else { return false }
+
+        let neighborStationID = orderedStationIDs[neighborIndex]
+        return train.stationTimes[neighborStationID]?.handling == .notGoThrough
     }
 }
 
@@ -133,18 +145,7 @@ extension TimetableGrid {
         let stationID: Station.ID
         let name: String
         let timeKinds: [StationTime.TimeKind]
-    }
-
-    enum CellMove {
-        case up
-        case down
-        case left
-        case right
-    }
-
-    struct TimeRow: Hashable, Sendable {
-        let stationID: Station.ID
-        let kind: StationTime.TimeKind
+        let hasBoundaryLineBelow: Bool
     }
 
     struct TrainColumn: Sendable {

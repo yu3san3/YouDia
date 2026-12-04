@@ -465,6 +465,22 @@
         }
       }
     },
+    "CutTimes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cut Times"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時刻のカット"
+          }
+        }
+      }
+    },
     "CutTrains" : {
       "localizations" : {
         "en" : {
@@ -1682,6 +1698,22 @@
         }
       }
     },
+    "PasteTimes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste Times"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時刻の貼り付け"
+          }
+        }
+      }
+    },
     "PasteTrains" : {
       "localizations" : {
         "en" : {
@@ -1842,6 +1874,38 @@
         }
       }
     },
+    "SelectedStation %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Station: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅: %@"
+          }
+        }
+      }
+    },
+    "SelectedStationCount %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Stations Selected"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅: %lld 駅"
+          }
+        }
+      }
+    },
     "SelectedTrainCount %lld" : {
       "localizations" : {
         "en" : {
@@ -1854,6 +1918,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 本の列車を選択中"
+          }
+        }
+      }
+    },
+    "SelectionInspector" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inspector"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "情報"
+          }
+        }
+      }
+    },
+    "SelectionInspectorHelp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide information about the selected trains and stations (⌘I)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ列車と駅の情報を表示・非表示にします (⌘I)"
           }
         }
       }
@@ -2162,6 +2258,22 @@
         }
       }
     },
+    "StationHandling" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Station Handling"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "駅の扱い"
+          }
+        }
+      }
+    },
     "StationName" : {
       "localizations" : {
         "en" : {
@@ -2446,38 +2558,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "列車番号"
-          }
-        }
-      }
-    },
-    "TrainProperties" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Train Properties"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列車のプロパティ"
-          }
-        }
-      }
-    },
-    "TrainPropertiesHelp" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show or hide the train properties (⌘I)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列車のプロパティを表示・非表示にします (⌘I)"
           }
         }
       }

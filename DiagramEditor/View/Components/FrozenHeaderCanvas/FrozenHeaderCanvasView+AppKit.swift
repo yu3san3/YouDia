@@ -6,11 +6,12 @@
         private enum Const {
             static let dragThreshold: CGFloat = 3
             static let autoscrollInterval: TimeInterval = 0.05
-            static let autoscrollEdgeWidth: CGFloat = 24
             static let autoscrollStep: CGFloat = 12
+            /// 見えている範囲の右端・下端ちょうどの点は、範囲の外の見えていない列や行に当たるため、少し内側に収める。
+            static let visibleEdgeInset: CGFloat = 0.5
         }
 
-        var autoscrollsWhileDragging = false
+        var autoscroll: CanvasAutoscroll?
         var onMagnify: ((CGFloat) -> Void)?
         var onPointerEvent: ((CanvasPointerEvent) -> Void)?
         var onHover: ((CanvasLocation?) -> Void)?
@@ -171,13 +172,19 @@
             let menu = NSMenu()
             for item in items {
                 switch item {
-                case let .action(title, perform):
-                    menu.addItem(
-                        ClosureMenuItem(
-                            title: title,
-                            perform: perform
-                        )
+                case let .action(title, checkState, perform):
+                    let menuItem = ClosureMenuItem(
+                        title: title,
+                        perform: perform
                     )
+                    menuItem.state =
+                        switch checkState {
+                        case .off: .off
+                        case .on: .on
+                        case .mixed: .mixed
+                        }
+                    menu.addItem(menuItem)
+
                 case .separator:
                     menu.addItem(.separator())
                 }
@@ -318,9 +325,11 @@
 
         private func handleMouseDown(_ event: NSEvent) {
             let isControlClick = event.modifierFlags.contains(.control)
+            if isControlClick {
+                prepareContextMenu(for: event)
+            }
             let contextMenu = isControlClick ? menu(for: event) : nil
             if let contextMenu {
-                prepareContextMenu(for: event)
                 NSMenu.popUpContextMenu(
                     contextMenu,
                     with: event,
@@ -439,14 +448,14 @@
                     location.x,
                     bodyFrame.minX
                 ),
-                bodyFrame.maxX
+                bodyFrame.maxX - Const.visibleEdgeInset
             )
             let clampedY = min(
                 max(
                     location.y,
                     bodyFrame.minY
                 ),
-                bodyFrame.maxY
+                bodyFrame.maxY - Const.visibleEdgeInset
             )
             let clampedLocation = CGPoint(
                 x: clampedX,
@@ -481,40 +490,56 @@
         /// `NSView.autoscroll(with:)` はスクロールビュー全体の外に出るまでスクロールせず、行見出しの上では止まるため使わない。
         private func scrollTowardDraggedEdge() {
             guard
-                autoscrollsWhileDragging,
+                let autoscroll,
                 let pointerDown,
                 let lastDragLocation,
                 let layout = currentLayout
             else { return }
 
             let bodyFrame = layout.visibleBodyFrame
-            let step: CGFloat =
-                if lastDragLocation.x < bodyFrame.minX + Const.autoscrollEdgeWidth {
-                    -Const.autoscrollStep
-                } else if lastDragLocation.x > bodyFrame.maxX - Const.autoscrollEdgeWidth {
-                    Const.autoscrollStep
-                } else {
-                    0
-                }
+            let stepX =
+                autoscroll.axes.contains(.horizontal)
+                ? autoscrollStep(
+                    for: lastDragLocation.x,
+                    within: bodyFrame.minX...bodyFrame.maxX,
+                    edgeWidth: autoscroll.edgeWidth
+                ) : 0
+            let stepY =
+                autoscroll.axes.contains(.vertical)
+                ? autoscrollStep(
+                    for: lastDragLocation.y,
+                    within: bodyFrame.minY...bodyFrame.maxY,
+                    edgeWidth: autoscroll.edgeWidth
+                ) : 0
             let maxOffsetX = max(
                 documentView.frame.width - scrollView.contentView.bounds.width,
                 0
             )
+            let maxOffsetY = max(
+                documentView.frame.height - scrollView.contentView.bounds.height,
+                0
+            )
             let offsetX = min(
                 max(
-                    scrollOffset.x + step,
+                    scrollOffset.x + stepX,
                     0
                 ),
                 maxOffsetX
             )
-            guard offsetX != scrollOffset.x else { return }
-
-            scroll(
-                to: .init(
-                    x: offsetX,
-                    y: scrollOffset.y
-                )
+            let offsetY = min(
+                max(
+                    scrollOffset.y + stepY,
+                    0
+                ),
+                maxOffsetY
             )
+            let offset = CGPoint(
+                x: offsetX,
+                y: offsetY
+            )
+            guard offset != scrollOffset else { return }
+
+            scroll(to: offset)
             let position = dragPosition(
                 at: lastDragLocation,
                 from: pointerDown
@@ -525,6 +550,20 @@
                     bodyPoint: position.bodyPoint
                 )
             )
+        }
+
+        private func autoscrollStep(
+            for coordinate: CGFloat,
+            within visibleRange: ClosedRange<CGFloat>,
+            edgeWidth: CGFloat
+        ) -> CGFloat {
+            if coordinate < visibleRange.lowerBound + edgeWidth {
+                -Const.autoscrollStep
+            } else if coordinate > visibleRange.upperBound - edgeWidth {
+                Const.autoscrollStep
+            } else {
+                0
+            }
         }
 
         private func stopAutoscroll() {

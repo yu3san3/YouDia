@@ -133,9 +133,8 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     }
 
     func offset(leftAlignedTo time: TrainTime) -> CGPoint {
-        let minutes = CGFloat(time.secondsSinceMidnight) / 60
-        return .init(
-            x: minutes * scale.horizontal,
+        .init(
+            x: DiagramGeometry.minute(of: time) * scale.horizontal,
             y: 0
         )
     }
@@ -261,14 +260,21 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
         for station in geometry.stations {
             let lineY = coordinates.y(ofDistance: station.distance)
+            let labelAreaRect = CGRect(
+                x: 0,
+                y: lineY - labelHeight,
+                width: Const.stationColumnWidth,
+                height: labelHeight * 2
+            )
+            guard labelAreaRect.intersects(visibleRect) else { continue }
+
+            let labelMinY = station.isLabelBelowLine ? lineY : lineY - labelHeight
             let labelRect = CGRect(
                 x: Const.textPadding,
-                y: lineY - labelHeight,
+                y: labelMinY,
                 width: Const.stationColumnWidth - Const.textPadding * 2,
                 height: labelHeight
             )
-            guard labelRect.intersects(visibleRect) else { continue }
-
             textRenderer.draw(
                 station.name,
                 in: labelRect,

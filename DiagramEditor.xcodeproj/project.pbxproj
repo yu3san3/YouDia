@@ -22,7 +22,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		EBD863D2293B6E97002D835D /* DiagramEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiagramEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EBD863D2293B6E97002D835D /* YouDia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YouDia.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiagramEditorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -73,7 +73,7 @@
 		EBD863D3293B6E97002D835D /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				EBD863D2293B6E97002D835D /* DiagramEditor.app */,
+				EBD863D2293B6E97002D835D /* YouDia.app */,
 				EBF334A42A6913A10099EE4E /* DiagramEditorTests.xctest */,
 			);
 			name = Products;
@@ -103,7 +103,7 @@
 				EF6B00032EC0000000000001 /* OuDiaRouteConversion */,
 			);
 			productName = DiagramEditor;
-			productReference = EBD863D2293B6E97002D835D /* DiagramEditor.app */;
+			productReference = EBD863D2293B6E97002D835D /* YouDia.app */;
 			productType = "com.apple.product-type.application";
 		};
 		EBF334A32A6913A10099EE4E /* DiagramEditorTests */ = {
@@ -336,7 +336,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiagramEditor/DiagramEditor.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"DiagramEditor/Preview Content\"";
 				DEVELOPMENT_TEAM = VXRZ4F779B;
@@ -361,7 +361,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yu3san3.DiagramEditor;
 				PRODUCT_MODULE_NAME = DiagramEditor;
 				PRODUCT_NAME = YouDia;
@@ -381,7 +381,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiagramEditor/DiagramEditor.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"DiagramEditor/Preview Content\"";
 				DEVELOPMENT_TEAM = VXRZ4F779B;
@@ -406,7 +406,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yu3san3.DiagramEditor;
 				PRODUCT_MODULE_NAME = DiagramEditor;
 				PRODUCT_NAME = YouDia;

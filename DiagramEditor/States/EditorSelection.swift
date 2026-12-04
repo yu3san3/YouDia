@@ -3,9 +3,12 @@ import Observation
 
 @Observable
 final class EditorSelection {
-    private struct RangeOrigin {
-        let anchorTrainID: Train.ID
-        let baseTrainIDs: Set<Train.ID>
+    private enum RangeOrigin {
+        case train(
+            anchorTrainID: Train.ID,
+            baseTrainIDs: Set<Train.ID>
+        )
+        case cell(TimetableCell)
     }
 
     private(set) var trainIDs: Set<Train.ID> = []
@@ -15,6 +18,19 @@ final class EditorSelection {
 
     private var rangeOrigin: RangeOrigin?
 
+    /// 1 つのセルだけを選んだときも値を持つ。
+    var cellRange: TimetableCellRange? {
+        guard
+            case let .cell(anchorCell) = rangeOrigin,
+            let focusedCell
+        else { return nil }
+
+        return .init(
+            anchorCell: anchorCell,
+            focusedCell: focusedCell
+        )
+    }
+
     func selectTrain(_ trainID: Train.ID?) {
         trainIDs = Set([trainID].compactMap { $0 })
         if focusedCell?.trainID != trainID {
@@ -22,7 +38,7 @@ final class EditorSelection {
         }
         leadTrainID = trainID
         rangeOrigin = trainID.map {
-            .init(
+            .train(
                 anchorTrainID: $0,
                 baseTrainIDs: trainIDs
             )
@@ -44,24 +60,35 @@ final class EditorSelection {
             self.focusedCell = nil
         }
         leadTrainID = trainID
-        rangeOrigin = .init(
+        rangeOrigin = .train(
             anchorTrainID: trainID,
             baseTrainIDs: trainIDs
         )
     }
 
-    func extendSelection(
+    /// セルから選んでいた場合は、そのセルの列車を起点にして、列車の範囲選択に切り替える。
+    func extendTrainSelection(
         to trainID: Train.ID,
         in orderedTrainIDs: [Train.ID]
     ) {
-        let anchorIndex = rangeOrigin.flatMap { orderedTrainIDs.firstIndex(of: $0.anchorTrainID) }
+        let trainOrigin: (anchorTrainID: Train.ID, baseTrainIDs: Set<Train.ID>)? =
+            switch rangeOrigin {
+            case let .train(anchorTrainID, baseTrainIDs): (anchorTrainID, baseTrainIDs)
+            case let .cell(anchorCell): (anchorCell.trainID, [])
+            case nil: nil
+            }
+        let anchorIndex = trainOrigin.flatMap { orderedTrainIDs.firstIndex(of: $0.anchorTrainID) }
         let targetIndex = orderedTrainIDs.firstIndex(of: trainID)
-        if let rangeOrigin, let anchorIndex, let targetIndex {
+        if let trainOrigin, let anchorIndex, let targetIndex {
             let range = min(anchorIndex, targetIndex)...max(anchorIndex, targetIndex)
-            trainIDs = rangeOrigin.baseTrainIDs.union(orderedTrainIDs[range])
+            trainIDs = trainOrigin.baseTrainIDs.union(orderedTrainIDs[range])
+            rangeOrigin = .train(
+                anchorTrainID: trainOrigin.anchorTrainID,
+                baseTrainIDs: trainOrigin.baseTrainIDs
+            )
         } else {
             trainIDs.insert(trainID)
-            rangeOrigin = .init(
+            rangeOrigin = .train(
                 anchorTrainID: trainID,
                 baseTrainIDs: trainIDs
             )
@@ -76,6 +103,28 @@ final class EditorSelection {
         leadTrainID = trainID
     }
 
+    func extendCellRange(
+        to cell: TimetableCell,
+        in order: TimetableCellOrder
+    ) {
+        let candidateAnchorCell: TimetableCell =
+            if case let .cell(anchorCell) = rangeOrigin {
+                anchorCell
+            } else {
+                focusedCell ?? cell
+            }
+        let isAnchorInOrder = order.contains(candidateAnchorCell)
+        let anchorCell = isAnchorInOrder ? candidateAnchorCell : cell
+        let range = TimetableCellRange(
+            anchorCell: anchorCell,
+            focusedCell: cell
+        )
+        trainIDs = Set(order.trainIDs(in: range))
+        focusedCell = cell
+        leadTrainID = cell.trainID
+        rangeOrigin = .cell(anchorCell)
+    }
+
     func selectTrains(_ trainIDs: Set<Train.ID>) {
         self.trainIDs = trainIDs
         focusedCell = nil
@@ -87,12 +136,7 @@ final class EditorSelection {
         focusedCell = cell
         trainIDs = Set([cell?.trainID].compactMap { $0 })
         leadTrainID = cell?.trainID
-        rangeOrigin = cell.map {
-            .init(
-                anchorTrainID: $0.trainID,
-                baseTrainIDs: trainIDs
-            )
-        }
+        rangeOrigin = cell.map { .cell($0) }
     }
 
     func removeMissingTrains(keeping existingTrainIDs: Set<Train.ID>) {
@@ -108,12 +152,18 @@ final class EditorSelection {
             leadTrainID = nil
         }
         rangeOrigin = rangeOrigin.flatMap { origin in
-            guard existingTrainIDs.contains(origin.anchorTrainID) else { return nil }
+            switch origin {
+            case let .train(anchorTrainID, baseTrainIDs):
+                guard existingTrainIDs.contains(anchorTrainID) else { return nil }
 
-            return .init(
-                anchorTrainID: origin.anchorTrainID,
-                baseTrainIDs: origin.baseTrainIDs.intersection(existingTrainIDs)
-            )
+                return .train(
+                    anchorTrainID: anchorTrainID,
+                    baseTrainIDs: baseTrainIDs.intersection(existingTrainIDs)
+                )
+
+            case let .cell(anchorCell):
+                return existingTrainIDs.contains(anchorCell.trainID) ? origin : nil
+            }
         }
     }
 }
@@ -122,27 +172,9 @@ struct TimetableCell: Hashable, Sendable {
     let trainID: Train.ID
     let stationID: Station.ID
     let kind: StationTime.TimeKind
+}
 
-    static func first(
-        of trainID: Train.ID,
-        stations: [Station],
-        direction: TrainDirection
-    ) -> TimetableCell? {
-        let orderedStations = Route.stations(
-            stations,
-            inOrderOf: direction
-        )
-        let firstStation = orderedStations.first
-        let firstKind = firstStation?.timeFormat.timeKinds(for: direction).first
-        guard
-            let firstStation,
-            let firstKind
-        else { return nil }
-
-        return .init(
-            trainID: trainID,
-            stationID: firstStation.id,
-            kind: firstKind
-        )
-    }
+struct TimetableCellRange: Hashable, Sendable {
+    let anchorCell: TimetableCell
+    let focusedCell: TimetableCell
 }

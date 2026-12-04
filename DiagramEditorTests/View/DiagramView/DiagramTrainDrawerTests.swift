@@ -65,6 +65,7 @@ struct DiagramTrainDrawerTests {
             trainTypeID: trainType.id,
             stationTimes: [
                 stations[0].id: .init(handling: .stop, departure: TrainTime(hour: 10, minute: 0)),
+                stations[1].id: .init(handling: .pass),
                 stations[2].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 20)),
             ]
         )
