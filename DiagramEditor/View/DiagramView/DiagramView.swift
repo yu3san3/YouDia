@@ -18,9 +18,7 @@ struct DiagramView: View {
     let actions: TimetableEditingActions?
     var onOpenTrain: (() -> Void)?
 
-    @Environment(\.document) private var document
     @Environment(\.isDocumentEditable) private var isDocumentEditable
-    @Environment(\.undoManager) private var undoManager
 
     @State private var geometry: DiagramGeometry?
     @State private var drag: DiagramDrag?
@@ -232,12 +230,11 @@ struct DiagramView: View {
             self.drag = nil
             guard drag.minutes != 0 else { return }
 
-            try? document.edit("MoveTrain", undoManager: undoManager) { route in
-                try drag.apply(
-                    to: &route,
-                    timetableID: timetableID
-                )
-            }
+            actions?.shiftTimes(
+                ofTrain: drag.trainID,
+                by: drag.minutes,
+                scope: drag.scope
+            )
         case .dragCancelled:
             drag = nil
         }
@@ -320,7 +317,7 @@ private struct DiagramDrag: Equatable {
 
     var trainID: Train.ID { target.trainID }
 
-    private var scope: TimeShiftScope {
+    var scope: TimeShiftScope {
         guard let stationID = target.cell?.stationID else { return .wholeTrain }
 
         return movesOnlyStation ? .stationOnly(stationID) : .stationAndLater(stationID)
