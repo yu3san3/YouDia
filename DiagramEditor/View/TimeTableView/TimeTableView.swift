@@ -190,11 +190,7 @@ struct TimeTableView: View {
             if let clickedCell,
                 let actions
             {
-                let isInHandlingTarget = actions.handlingTargetContains(clickedCell)
-                let isSelectedTrainWithoutFocus =
-                    !actions.hasFocusedCell
-                    && selection.trainIDs.contains(clickedCell.trainID)
-                let keepsSelection = isInHandlingTarget || isSelectedTrainWithoutFocus
+                let keepsSelection = actions.keepsSelection(onSecondaryClickAt: clickedCell)
                 if !keepsSelection {
                     selection.focus(clickedCell)
                 }
@@ -528,69 +524,40 @@ struct TimeTableView: View {
         _ keyPress: CanvasKeyPress,
         grid: TimetableGrid
     ) -> KeyPress.Result {
-        guard let focusedCell = selection.focusedCell else {
-            let isFocusStartKey = keyPress.key == .rightArrow || keyPress.key == .downArrow
-            let firstCell = grid.cellOrder.trainIDs.first.flatMap(grid.cellOrder.firstCell)
-            guard
-                isFocusStartKey,
-                let firstCell
-            else { return .ignored }
+        let response = TimetableKeyResponse(
+            keyPress,
+            focusedCell: selection.focusedCell,
+            cellOrder: grid.cellOrder
+        )
+        switch response {
+        case let .focus(cell):
+            selection.focus(cell)
 
-            selection.focus(firstCell)
-            return .handled
-        }
+        case let .extendCellRange(cell):
+            selection.extendCellRange(
+                to: cell,
+                in: grid.cellOrder
+            )
 
-        let move: TimetableCellOrder.CellMove?
-        switch keyPress.key {
-        case .upArrow: move = .up
-        case .downArrow: move = .down
-        case .leftArrow: move = .left
-        case .rightArrow: move = .right
-        case .tab: move = keyPress.modifiers.contains(.shift) ? .left : .right
-        case .returnKey:
-            beginEditing(focusedCell)
-            return .handled
-        case .escape:
+        case let .beginEditing(cell, initialText):
+            beginEditing(
+                cell,
+                initialText: initialText
+            )
+
+        case .clearFocus:
             selection.focus(nil)
-            return .handled
-        case .delete:
+
+        case .clearSelectedTimes:
             guard let actions else { return .ignored }
 
             actions.clearSelectedTimes()
-            return .handled
-        case let .character(character):
-            let isTimeCharacter =
-                character.isASCII
-                && (character.isNumber
-                    || character == ":")
-            guard
-                isTimeCharacter,
-                keyPress.modifiers.isDisjoint(with: [.command, .control, .option])
-            else { return .ignored }
 
-            beginEditing(
-                focusedCell,
-                initialText: String(character)
-            )
-            return .handled
-        }
+        case .consumeWithoutChange:
+            break
 
-        let movedCell = move.flatMap { move in
-            grid.cellOrder.cell(
-                movedFrom: focusedCell,
-                by: move
-            )
-        }
-        guard let movedCell else { return .handled }
-
-        let extendsCellRange = keyPress.modifiers.contains(.shift) && keyPress.key != .tab
-        if extendsCellRange {
-            selection.extendCellRange(
-                to: movedCell,
-                in: grid.cellOrder
-            )
-        } else {
-            selection.focus(movedCell)
+        case .passThrough:
+            return .ignored
         }
         return .handled
     }

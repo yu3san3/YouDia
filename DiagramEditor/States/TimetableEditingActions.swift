@@ -17,65 +17,21 @@ struct TimetableEditingActions {
 
     var hasSelectedTrains: Bool { !selection.trainIDs.isEmpty }
 
-    var handlingSummary: StationHandlingSummary? {
-        guard let handlingTarget else { return nil }
-
-        let stationsByID = Dictionary(
-            uniqueKeysWithValues: document.route.stations.map { ($0.id, $0) }
-        )
-        let targetStations = handlingTarget.stationIDs.compactMap { stationsByID[$0] }
-        let allTrains = document.route.timetable(with: timetableID)?.allTrains ?? []
-        let targetTrains = allTrains.filter { handlingTarget.trainIDs.contains($0.id) }
-        return .init(
-            stations: targetStations,
-            trains: targetTrains
-        )
-    }
+    var handlingSummary: StationHandlingSummary? { makeEditTarget().makeHandlingSummary() }
 
     var stationTimeFieldGroup: StationTimeFieldGroup? {
-        guard let handlingTarget else { return nil }
+        makeEditTarget().makeStationTimeFieldGroup()
+    }
 
-        let stationIDs = handlingTarget.stationIDs
-        let trainIDs = handlingTarget.trainIDs
-        let isSingleStationTime = stationIDs.count == 1 && trainIDs.count == 1
-        guard
-            isSingleStationTime,
-            let stationID = stationIDs.first,
-            let trainID = trainIDs.first
-        else { return nil }
-
-        let station = document.route.stations.first { $0.id == stationID }
-        let train = document.route.timetable(with: timetableID)?.train(with: trainID)
-        guard
-            let station,
-            let train
-        else { return nil }
-
-        return .init(
-            station: station,
-            train: train
-        )
+    var canPaste: Bool {
+        switch clipboard.content {
+        case let .trains(trainCopy): !trainCopy.trains.isEmpty
+        case .stationTimeEntries: selection.cellRange != nil
+        case nil: false
+        }
     }
 
     private var focusedStationID: Station.ID? { selection.focusedCell?.stationID }
-
-    private var directionTrains: [Train] {
-        document.route.timetable(with: timetableID)?.trains(for: direction) ?? []
-    }
-
-    private var cellOrder: TimetableCellOrder {
-        .init(
-            stations: document.route.stations,
-            trainIDs: directionTrains.map(\.id),
-            direction: direction
-        )
-    }
-
-    private var indexAfterSelection: Int {
-        let trains = directionTrains
-        let lastSelectedIndex = trains.lastIndex { selection.trainIDs.contains($0.id) }
-        return lastSelectedIndex.map { $0 + 1 } ?? trains.count
-    }
 
     func enterTime(
         _ text: String,
@@ -120,6 +76,22 @@ struct TimetableEditingActions {
         }
     }
 
+    /// ダイヤグラムでドラッグした列車と駅は選択と一致しないことがあるため、選択ではなく引数で対象を受け取る。
+    func shiftTimes(
+        ofTrain trainID: Train.ID,
+        by minutes: Int,
+        scope: TimeShiftScope
+    ) {
+        edit("MoveTrain") { route in
+            try route.shiftTimes(
+                ofTrain: trainID,
+                in: timetableID,
+                by: minutes,
+                scope: scope
+            )
+        }
+    }
+
     func shiftWholeTrainTimes(by minutes: Int) {
         edit("ShiftTimes") { route in
             for trainID in selection.trainIDs {
@@ -134,7 +106,7 @@ struct TimetableEditingActions {
     }
 
     func setHandling(_ handling: StationHandling) {
-        let target = handlingTarget
+        let target = makeEditTarget().handlingTarget
         guard let target else { return }
 
         edit("ChangeStationHandling") { route in
@@ -150,7 +122,7 @@ struct TimetableEditingActions {
     }
 
     func togglePassAndStop() {
-        let target = handlingTarget
+        let target = makeEditTarget().handlingTarget
         guard let target else { return }
 
         edit("ChangeStationHandling") { route in
@@ -164,17 +136,15 @@ struct TimetableEditingActions {
         }
     }
 
-    func handlingTargetContains(_ cell: TimetableCell) -> Bool {
-        guard let handlingTarget else { return false }
-
-        return handlingTarget.stationIDs.contains(cell.stationID)
-            && handlingTarget.trainIDs.contains(cell.trainID)
+    func keepsSelection(onSecondaryClickAt cell: TimetableCell) -> Bool {
+        makeEditTarget().keepsSelection(onSecondaryClickAt: cell)
     }
 
     func clearSelectedTimes() {
+        let cells = makeEditTarget().selectedCells()
         edit("ClearTime") { route in
             try clearTimes(
-                of: selectedCells,
+                of: cells,
                 in: &route
             )
         }
@@ -230,7 +200,7 @@ struct TimetableEditingActions {
 
     /// 足した列車の先頭のセルにフォーカスする。
     func insertNewTrain(_ position: TrainInsertionPosition = .afterSelection) {
-        let index = insertionIndex(of: position)
+        let index = makeEditTarget().insertionIndex(of: position)
 
         var newTrainID: Train.ID?
         edit("InsertTrain") { route in
@@ -242,7 +212,7 @@ struct TimetableEditingActions {
         }
         guard let newTrainID else { return }
 
-        let firstCell = cellOrder.firstCell(of: newTrainID)
+        let firstCell = makeEditTarget().cellOrder.firstCell(of: newTrainID)
         if let firstCell {
             selection.focus(firstCell)
         } else {
@@ -293,59 +263,28 @@ struct TimetableEditingActions {
         }
     }
 
-    var canPaste: Bool {
-        switch clipboard.content {
-        case let .trains(trainCopy): !trainCopy.trains.isEmpty
-        case .stationTimeEntries: selection.cellRange != nil
-        case nil: false
-        }
-    }
-
-    private var selectedTrainsInOrder: [Train] {
-        directionTrains.filter { selection.trainIDs.contains($0.id) }
-    }
-
-    private var selectedCells: [TimetableCell] {
-        guard let range = selection.cellRange else {
-            return [selection.focusedCell].compactMap { $0 }
-        }
-
-        let rangeCells = cellOrder.cells(in: range) ?? []
-        return rangeCells.flatMap { $0 }
-    }
-
-    private var handlingTarget: (stationIDs: [Station.ID], trainIDs: Set<Train.ID>)? {
-        if let range = selection.cellRange {
-            return (
-                cellOrder.stationIDs(in: range),
-                Set(cellOrder.trainIDs(in: range))
-            )
-        }
-        guard let focusedStationID else { return nil }
-
-        return ([focusedStationID], selection.trainIDs)
-    }
-
     func copy() {
-        guard let range = selection.cellRange else {
+        let target = makeEditTarget()
+        guard selection.cellRange != nil else {
             clipboard.copyTrains(
-                selectedTrainsInOrder,
+                target.selectedTrains(),
                 stations: document.route.stations
             )
             return
         }
 
-        let cells = cellOrder.cells(in: range)
-        guard let cells else { return }
+        let entries = target.stationTimeEntriesInRange()
+        guard let entries else { return }
 
-        clipboard.copyStationTimeEntries(stationTimeEntries(of: cells))
+        clipboard.copyStationTimeEntries(entries)
     }
 
     func cut() {
         copy()
 
-        guard let range = selection.cellRange else {
-            let cutTrainIDs = Set(selectedTrainsInOrder.map(\.id))
+        let target = makeEditTarget()
+        guard selection.cellRange != nil else {
+            let cutTrainIDs = Set(target.selectedTrains().map(\.id))
             edit("CutTrains") { route in
                 try route.removeTrains(
                     cutTrainIDs,
@@ -355,7 +294,7 @@ struct TimetableEditingActions {
             return
         }
 
-        let cells = cellOrder.cells(in: range)
+        let cells = target.cellsInRange()
         guard let cells else { return }
 
         edit("CutTimes") { route in
@@ -369,7 +308,7 @@ struct TimetableEditingActions {
     func paste() {
         switch clipboard.content {
         case let .trains(trainCopy):
-            let index = indexAfterSelection
+            let index = makeEditTarget().indexAfterSelection
             let shiftMinutes = trainCopy.shiftMinutesForNextPaste(step: pasteShiftMinutes)
             var pastedIDs: [Train.ID]?
             edit("PasteTrains") { route in
@@ -388,12 +327,9 @@ struct TimetableEditingActions {
             }
 
         case let .stationTimeEntries(entries):
-            guard let range = selection.cellRange else { return }
+            let entriesByTrainID = makeEditTarget().entriesByTrainID(placing: entries)
+            guard let entriesByTrainID else { return }
 
-            let entriesByTrainID = entriesByTrainID(
-                placing: entries,
-                into: range
-            )
             edit("PasteTimes") { route in
                 try route.pasteStationTimeEntries(
                     entriesByTrainID,
@@ -404,37 +340,6 @@ struct TimetableEditingActions {
         case nil:
             break
         }
-    }
-
-    private func stationTimeEntries(of cells: [[TimetableCell]]) -> [[StationTimeEntry]] {
-        let trainsByID = Dictionary(uniqueKeysWithValues: directionTrains.map { ($0.id, $0) })
-        return cells.map { rowCells in
-            rowCells.map { cell in
-                StationTimeEntry(
-                    trainsByID[cell.trainID]?.stationTimes[cell.stationID],
-                    kind: cell.kind
-                )
-            }
-        }
-    }
-
-    private func entriesByTrainID(
-        placing entries: [[StationTimeEntry]],
-        into range: TimetableCellRange
-    ) -> [Train.ID: [StationTimeReference: StationTimeEntry]] {
-        let placements = cellOrder.pastePlacements(
-            of: entries,
-            into: range
-        )
-        var entriesByTrainID: [Train.ID: [StationTimeReference: StationTimeEntry]] = [:]
-        for (cell, entry) in placements {
-            let reference = StationTimeReference(
-                stationID: cell.stationID,
-                kind: cell.kind
-            )
-            entriesByTrainID[cell.trainID, default: [:]][reference] = entry
-        }
-        return entriesByTrainID
     }
 
     private func clearTimes(
@@ -520,20 +425,13 @@ struct TimetableEditingActions {
         }
     }
 
-    private func insertionIndex(of position: TrainInsertionPosition) -> Int {
-        let trains = directionTrains
-        switch position {
-        case .afterSelection:
-            return indexAfterSelection
-        case let .before(trainID):
-            let index = trains.firstIndex { $0.id == trainID }
-            return index ?? trains.count
-        case let .after(trainID):
-            let index = trains.firstIndex { $0.id == trainID }
-            return index.map { $0 + 1 } ?? trains.count
-        case .end:
-            return trains.count
-        }
+    private func makeEditTarget() -> TimetableEditTarget {
+        .init(
+            route: document.route,
+            timetableID: timetableID,
+            direction: direction,
+            selection: selection
+        )
     }
 
     private func edit(
