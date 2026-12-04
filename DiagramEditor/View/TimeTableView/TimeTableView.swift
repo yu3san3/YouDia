@@ -190,11 +190,7 @@ struct TimeTableView: View {
             if let clickedCell,
                 let actions
             {
-                let isInHandlingTarget = actions.handlingTargetContains(clickedCell)
-                let isSelectedTrainWithoutFocus =
-                    !actions.hasFocusedCell
-                    && selection.trainIDs.contains(clickedCell.trainID)
-                let keepsSelection = isInHandlingTarget || isSelectedTrainWithoutFocus
+                let keepsSelection = actions.keepsSelection(onSecondaryClickAt: clickedCell)
                 if !keepsSelection {
                     selection.focus(clickedCell)
                 }
