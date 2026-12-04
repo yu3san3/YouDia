@@ -22,7 +22,7 @@ struct TopView: View {
     @State private var diagramViewState = DiagramViewState()
     @State private var editorSelection = EditorSelection()
     @State private var isInspectorPresented = false
-    @State private var isRemarkFocusRequested = false
+    @State private var focusRequestedInspectorField: FocusableInspectorField?
     @State private var isStationTimeCopyPresented = false
     @State private var editingError: (any Error)?
 
@@ -100,12 +100,9 @@ struct TopView: View {
                 editorSelection: editorSelection,
                 actions: timetableEditingActions,
                 onOpenTrain: showTimetable,
-                onOpenSelectionInspector: {
+                onOpenSelectionInspector: { field in
                     isInspectorPresented = true
-                },
-                onEditTrainRemark: {
-                    isInspectorPresented = true
-                    isRemarkFocusRequested = true
+                    focusRequestedInspectorField = field
                 }
             )
             .inspector(isPresented: $isInspectorPresented) {
@@ -113,7 +110,7 @@ struct TopView: View {
                     trains: selectedTrains,
                     trainTypes: document.route.trainTypes,
                     actions: timetableEditingActions,
-                    isRemarkFocusRequested: $isRemarkFocusRequested
+                    focusRequestedField: $focusRequestedInspectorField
                 )
                 .inspectorColumnWidth(min: 240, ideal: 280)
             }
@@ -223,8 +220,7 @@ struct TopView: View {
         let editorSelection: EditorSelection
         let actions: TimetableEditingActions?
         let onOpenTrain: () -> Void
-        let onOpenSelectionInspector: () -> Void
-        let onEditTrainRemark: () -> Void
+        let onOpenSelectionInspector: (FocusableInspectorField?) -> Void
 
         var body: some View {
             switch sidebarSelection {
@@ -245,8 +241,7 @@ struct TopView: View {
                         selection: editorSelection,
                         actions: actions,
                         onOpenTrain: onOpenTrain,
-                        onOpenSelectionInspector: onOpenSelectionInspector,
-                        onEditTrainRemark: onEditTrainRemark
+                        onOpenSelectionInspector: onOpenSelectionInspector
                     )
                 } else {
                     NoSelectionView()

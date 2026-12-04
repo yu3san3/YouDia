@@ -5,7 +5,7 @@ struct SelectionInspectorView: View {
     let trains: [Train]
     let trainTypes: [TrainType]
     let actions: TimetableEditingActions?
-    @Binding var isRemarkFocusRequested: Bool
+    @Binding var focusRequestedField: FocusableInspectorField?
 
     var body: some View {
         let trainIDs = Set(trains.map(\.id))
@@ -22,7 +22,8 @@ struct SelectionInspectorView: View {
                     CommittingTextField(
                         title: "TrainNumber",
                         text: commonValue(\.number) ?? "",
-                        prompt: commonValue(\.number) == nil ? Text("MultipleValues") : nil
+                        prompt: commonValue(\.number) == nil ? Text("MultipleValues") : nil,
+                        isFocusRequested: focusRequestBinding(for: .number)
                     ) { newValue in
                         actions?.updateTrains(
                             trainIDs,
@@ -45,7 +46,8 @@ struct SelectionInspectorView: View {
                     CommittingTextField(
                         title: "TrainName",
                         text: commonValue(\.name) ?? "",
-                        prompt: commonValue(\.name) == nil ? Text("MultipleValues") : nil
+                        prompt: commonValue(\.name) == nil ? Text("MultipleValues") : nil,
+                        isFocusRequested: focusRequestBinding(for: .name)
                     ) { newValue in
                         actions?.updateTrains(
                             trainIDs,
@@ -75,7 +77,7 @@ struct SelectionInspectorView: View {
                         text: commonValue(\.remark) ?? "",
                         prompt: commonValue(\.remark) == nil ? Text("MultipleValues") : nil,
                         axis: .vertical,
-                        isFocusRequested: $isRemarkFocusRequested
+                        isFocusRequested: focusRequestBinding(for: .remark)
                     ) { newValue in
                         actions?.updateTrains(
                             trainIDs,
@@ -107,6 +109,15 @@ struct SelectionInspectorView: View {
         }
     }
 
+    private func focusRequestBinding(for field: FocusableInspectorField) -> Binding<Bool> {
+        .init(
+            get: { focusRequestedField == field },
+            set: { isRequested in
+                focusRequestedField = isRequested ? field : nil
+            }
+        )
+    }
+
     private func trainTypeBinding(_ trainIDs: Set<Train.ID>) -> Binding<TrainType.ID?> {
         .init(
             get: { commonValue(\.trainTypeID) },
@@ -134,12 +145,18 @@ struct SelectionInspectorView: View {
     }
 }
 
+enum FocusableInspectorField {
+    case number
+    case name
+    case remark
+}
+
 #Preview {
     SelectionInspectorView(
         trains: Array(Route.sample.timetables[0].downTrains.prefix(1)),
         trainTypes: Route.sample.trainTypes,
         actions: nil,
-        isRemarkFocusRequested: .constant(false)
+        focusRequestedField: .constant(nil)
     )
     .frame(width: 280, height: 400)
 }
