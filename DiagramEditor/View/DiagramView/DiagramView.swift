@@ -150,7 +150,7 @@ struct DiagramView: View {
 
     private func makeContent(geometry: DiagramGeometry) -> DiagramCanvasContent {
         let emphasizedTrainIDs = selection.trainIDs.union(
-            [hoveredTarget?.trainID, timeShiftDuringDrag?.trainID].compactMap { $0 }
+            [hoveredTarget?.trainID].compactMap { $0 }
         )
         return .init(
             geometry: geometry,
@@ -221,18 +221,13 @@ struct DiagramView: View {
                 let target
             else { return }
 
-            let reference = target.cell?.stationTimeReference
-            let limitsToStation = modifiers.contains(.option)
-            let scope: TimeShiftScope =
-                switch (reference, limitsToStation) {
-                case (nil, _): .wholeTrain
-                case let (reference?, true): .timeAndLaterInStation(reference)
-                case let (reference?, false): .timeAndLater(reference)
-                }
-            select(target)
-            timeShiftDuringDrag = .init(
-                trainID: target.trainID,
-                scope: scope
+            let keepsSelection = selection.trainIDs.count > 1
+            if !keepsSelection {
+                select(target)
+            }
+            timeShiftDuringDrag = makeTimeShift(
+                from: target.cell?.stationTimeReference,
+                limitsToStation: modifiers.contains(.option)
             )
             spacingDuringDrag = StationSpacing(route: route)
         case let .dragChanged(translation, _):
@@ -306,24 +301,47 @@ struct DiagramView: View {
             minutes != 0,
             hasNoOtherModifiers,
             timeShiftDuringDrag == nil,
-            let actions,
-            actions.hasSelectedTrains
+            let actions
         else { return .ignored }
 
+        let reference = selection.focusedCell?.stationTimeReference
         let limitsToStation = keyPress.modifiers.contains(.option)
-        if actions.hasFocusedCell {
-            let scope: FocusedTimeShiftScope =
-                limitsToStation ? .focusedTimeAndLaterInStation : .focusedTimeAndLater
-            actions.shiftTimes(
-                by: minutes,
-                scope: scope
-            )
-            return .handled
-        }
-        guard !limitsToStation else { return .ignored }
+        let hasStationToLimit = reference != nil || !limitsToStation
+        var timeShift = makeTimeShift(
+            from: reference,
+            limitsToStation: limitsToStation
+        )
+        timeShift.minutes = minutes
+        let hasTrainsToShift = !timeShift.trainIDs.isEmpty
+        guard
+            hasStationToLimit,
+            hasTrainsToShift
+        else { return .ignored }
 
-        actions.shiftWholeTrainTimes(by: minutes)
+        actions.shiftTimes(timeShift)
         return .handled
+    }
+
+    private func makeTimeShift(
+        from reference: StationTimeReference?,
+        limitsToStation: Bool
+    ) -> TrainTimeShift {
+        let scope: TimeShiftScope =
+            switch (reference, limitsToStation) {
+            case (nil, _): .wholeTrain
+            case let (reference?, true): .timeAndLaterInStation(reference)
+            case let (reference?, false): .timeAndLater(reference)
+            }
+        let trains = route.timetable(with: timetableID)?.allTrains ?? []
+        let shownSelectedTrainIDs = trains.filter { train in
+            selection.trainIDs.contains(train.id)
+                && diagramViewState.shownDirections.contains(train.direction)
+        }
+        .map(\.id)
+        return .init(
+            trainIDs: Set(shownSelectedTrainIDs),
+            scope: scope
+        )
     }
 }
 

@@ -28,6 +28,7 @@
         private let initialOffset: CGPoint?
         private var magnificationAnchor: CGPoint?
         private var previousMagnification: CGFloat = 0
+        private var isLiveScrolling = false
         private var pointerDown: PointerDown?
         private var autoscrollTimer: Timer?
         /// 表示領域の座標
@@ -105,6 +106,18 @@
                 )
             )
 
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(scrollViewWillStartLiveScroll),
+                name: NSScrollView.willStartLiveScrollNotification,
+                object: scrollView
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(scrollViewDidEndLiveScroll),
+                name: NSScrollView.didEndLiveScrollNotification,
+                object: scrollView
+            )
             NotificationCenter.default.addObserver(
                 self,
                 selector: #selector(scrollViewDidScroll),
@@ -260,6 +273,7 @@
 
             guard let layout = currentLayout else { return }
 
+            let previousOffset = scrollOffset
             scrollView.hasHorizontalScroller = !layout.loopsHorizontally
             documentView.setFrameSize(layout.scrollContentSize)
 
@@ -267,7 +281,7 @@
                 guard !bounds.isEmpty else { return }
 
                 hasRestoredScrollPosition = true
-                let offsetToRestore = scrollPosition.offset ?? initialOffset ?? scrollOffset
+                let offsetToRestore = scrollPosition.offset ?? initialOffset ?? previousOffset
                 let restoredOffset = layout.offset(restoring: offsetToRestore)
                 if restoredOffset != scrollOffset {
                     scroll(to: restoredOffset)
@@ -276,7 +290,7 @@
             }
 
             let offset = layout.offset(
-                adjusting: scrollOffset,
+                adjusting: previousOffset,
                 previousBodySize: previousBodySize,
                 anchor: anchor
             )
@@ -305,6 +319,14 @@
             layoutEditingTextField()
         }
 
+        @objc private func scrollViewWillStartLiveScroll() {
+            isLiveScrolling = true
+        }
+
+        @objc private func scrollViewDidEndLiveScroll() {
+            isLiveScrolling = false
+        }
+
         @objc private func handleMagnification(_ recognizer: NSMagnificationGestureRecognizer) {
             switch recognizer.state {
             case .began:
@@ -317,7 +339,13 @@
             }
             let factor = 1 + recognizer.magnification - previousMagnification
             previousMagnification = recognizer.magnification
-            guard factor > 0 else { return }
+            let isValidFactor = factor > 0
+            // ライブスクロール中にアプリがスクロール量を変えると、スクロールビューが古い座標で上書きし、表示が飛ぶ。
+            // そのため、ライブスクロール中の倍率の変化は捨てる。
+            guard
+                isValidFactor,
+                !isLiveScrolling
+            else { return }
 
             magnificationAnchor = recognizer.location(in: self)
             onMagnify?(factor)
