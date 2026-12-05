@@ -10,7 +10,7 @@ import SwiftUI
 
 @Observable
 final class DiagramViewState {
-    private static let zoomFactor: CGFloat = 2
+    private static let zoomFactor: CGFloat = pow(2, 1 / 4)
 
     var scale = DiagramScale(
         horizontal: 10,
