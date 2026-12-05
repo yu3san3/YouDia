@@ -35,25 +35,25 @@ struct TimetableCommands: Commands {
             Divider()
 
             Button("ShiftLaterTimesForward") {
-                actions?.shiftTimes(by: 1, scope: .focusedStationAndLater)
+                actions?.shiftTimes(by: 1, scope: .focusedTimeAndLater)
             }
             .keyboardShortcut("]", modifiers: .command)
             .disabled(!canEditCell)
 
             Button("ShiftLaterTimesBackward") {
-                actions?.shiftTimes(by: -1, scope: .focusedStationAndLater)
+                actions?.shiftTimes(by: -1, scope: .focusedTimeAndLater)
             }
             .keyboardShortcut("[", modifiers: .command)
             .disabled(!canEditCell)
 
             Button("ShiftStationTimeForward") {
-                actions?.shiftTimes(by: 1, scope: .focusedStationOnly)
+                actions?.shiftTimes(by: 1, scope: .focusedTimeAndLaterInStation)
             }
             .keyboardShortcut("]", modifiers: [.command, .option])
             .disabled(!canEditCell)
 
             Button("ShiftStationTimeBackward") {
-                actions?.shiftTimes(by: -1, scope: .focusedStationOnly)
+                actions?.shiftTimes(by: -1, scope: .focusedTimeAndLaterInStation)
             }
             .keyboardShortcut("[", modifiers: [.command, .option])
             .disabled(!canEditCell)

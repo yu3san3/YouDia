@@ -166,11 +166,7 @@ struct TimetableEditTarget {
         )
         var entriesByTrainID: [Train.ID: [StationTimeReference: StationTimeEntry]] = [:]
         for (cell, entry) in placements {
-            let reference = StationTimeReference(
-                stationID: cell.stationID,
-                kind: cell.kind
-            )
-            entriesByTrainID[cell.trainID, default: [:]][reference] = entry
+            entriesByTrainID[cell.trainID, default: [:]][cell.stationTimeReference] = entry
         }
         return entriesByTrainID
     }

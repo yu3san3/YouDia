@@ -57,12 +57,13 @@ struct TimetableEditingActions {
         by minutes: Int,
         scope: FocusedTimeShiftScope
     ) {
-        guard let focusedStationID else { return }
+        guard let focusedCell = selection.focusedCell else { return }
 
+        let reference = focusedCell.stationTimeReference
         let timeShiftScope: TimeShiftScope =
             switch scope {
-            case .focusedStationOnly: .stationOnly(focusedStationID)
-            case .focusedStationAndLater: .stationAndLater(focusedStationID)
+            case .focusedTimeAndLaterInStation: .timeAndLaterInStation(reference)
+            case .focusedTimeAndLater: .timeAndLater(reference)
             }
         edit("ShiftTimes") { route in
             for trainID in selection.trainIDs {
@@ -458,6 +459,6 @@ enum TrainInsertionPosition {
 }
 
 enum FocusedTimeShiftScope {
-    case focusedStationOnly
-    case focusedStationAndLater
+    case focusedTimeAndLaterInStation
+    case focusedTimeAndLater
 }
