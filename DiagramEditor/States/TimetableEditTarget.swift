@@ -7,15 +7,15 @@ import DiagramCore
 struct TimetableEditTarget {
     let cellOrder: TimetableCellOrder
     let handlingTarget: HandlingTarget?
-    let indexAfterSelection: Int
 
     private let cellRange: TimetableCellRange?
     private let focusedCell: TimetableCell?
     private let selectedTrainIDs: Set<Train.ID>
     private let stations: [Station]
-    private let directionTrains: [Train]
-    /// 上りと下りの両方の列車。時刻表に出ていない向きの列車も、ダイヤグラムから選べるため。
-    private let allTrains: [Train]
+    private let direction: TrainDirection
+    private let timetable: Timetable?
+
+    private var directionTrains: [Train] { timetable?.trains(for: direction) ?? [] }
 
     init(
         route: Route,
@@ -31,7 +31,6 @@ struct TimetableEditTarget {
             direction: direction
         )
         let cellRange = selection.cellRange
-        let lastSelectedIndex = directionTrains.lastIndex { selection.trainIDs.contains($0.id) }
 
         self.cellOrder = cellOrder
         handlingTarget =
@@ -48,17 +47,23 @@ struct TimetableEditTarget {
                     )
                 }
             }
-        indexAfterSelection = lastSelectedIndex.map { $0 + 1 } ?? directionTrains.count
         self.cellRange = cellRange
         focusedCell = selection.focusedCell
         selectedTrainIDs = selection.trainIDs
         stations = route.stations
-        self.directionTrains = directionTrains
-        allTrains = timetable?.allTrains ?? []
+        self.direction = direction
+        self.timetable = timetable
     }
 
     func selectedTrains() -> [Train] {
         directionTrains.filter { selectedTrainIDs.contains($0.id) }
+    }
+
+    /// 同じ向きの列車を選んでいなければ末尾を返す。
+    func indexAfterSelection(in direction: TrainDirection) -> Int {
+        let trains = timetable?.trains(for: direction) ?? []
+        let lastSelectedIndex = trains.lastIndex { selectedTrainIDs.contains($0.id) }
+        return lastSelectedIndex.map { $0 + 1 } ?? trains.count
     }
 
     /// 行ごとの配列。範囲のセルは多くなりうるため、使う操作でだけ求める。
@@ -86,7 +91,7 @@ struct TimetableEditTarget {
     func insertionIndex(of position: TrainInsertionPosition) -> Int {
         switch position {
         case .afterSelection:
-            return indexAfterSelection
+            return indexAfterSelection(in: direction)
 
         case let .before(trainID):
             let index = directionTrains.firstIndex { $0.id == trainID }
@@ -106,6 +111,7 @@ struct TimetableEditTarget {
 
         let stationsByID = Dictionary(uniqueKeysWithValues: stations.map { ($0.id, $0) })
         let targetStations = handlingTarget.stationIDs.compactMap { stationsByID[$0] }
+        let allTrains = timetable?.allTrains ?? []
         let targetTrains = allTrains.filter { handlingTarget.trainIDs.contains($0.id) }
         return .init(
             stations: targetStations,
@@ -126,7 +132,7 @@ struct TimetableEditTarget {
         else { return nil }
 
         let station = stations.first { $0.id == stationID }
-        let train = allTrains.first { $0.id == trainID }
+        let train = timetable?.train(with: trainID)
         guard
             let station,
             let train

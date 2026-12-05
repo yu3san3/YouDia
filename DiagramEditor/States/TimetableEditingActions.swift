@@ -297,7 +297,7 @@ struct TimetableEditingActions {
     func paste() {
         switch clipboard.content {
         case let .trains(trainCopy):
-            let index = makeEditTarget().indexAfterSelection
+            let index = makeEditTarget().indexAfterSelection(in: direction)
             let shiftMinutes = trainCopy.shiftMinutesForNextPaste(step: pasteShiftMinutes)
             var pastedIDs: [Train.ID]?
             edit("PasteTrains") { route in
