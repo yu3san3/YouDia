@@ -47,6 +47,24 @@ struct DiagramView: View {
         return hoveredCell
     }
 
+    /// ドラッグを終えたときに時刻をずらす列車が消えていないよう、ドラッグ中は使えなくする。
+    private var pasteboardActions: CanvasPasteboardActions? {
+        let isDragging = timeShiftDuringDrag != nil
+        guard
+            let actions,
+            !isDragging
+        else { return nil }
+
+        return .init(
+            canCopy: actions.hasSelectedTrains,
+            canCut: actions.hasSelectedTrains,
+            canPaste: actions.canPasteTrains,
+            copy: actions.copyTrainsInBothDirections,
+            cut: actions.cutTrainsInBothDirections,
+            paste: actions.pasteTrains
+        )
+    }
+
     private var cursor: CanvasCursor {
         if timeShiftDuringDrag != nil {
             return .closedHand
@@ -101,7 +119,8 @@ struct DiagramView: View {
                         diagramViewState.isKeyboardFocused = isFocused
                     },
                     cursor: cursor,
-                    revealRequest: revealRequest
+                    revealRequest: revealRequest,
+                    pasteboardActions: pasteboardActions
                 )
             } else {
                 ProgressView()

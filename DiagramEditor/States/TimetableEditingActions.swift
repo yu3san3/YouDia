@@ -19,10 +19,16 @@ struct TimetableEditingActions {
 
     var canPaste: Bool {
         switch clipboard.content {
-        case let .trains(trainCopy): !trainCopy.trains.isEmpty
+        case .trains: canPasteTrains
         case .stationTimeEntries: selection.cellRange != nil
         case nil: false
         }
+    }
+
+    var canPasteTrains: Bool {
+        guard case let .trains(trainCopy) = clipboard.content else { return false }
+
+        return !trainCopy.trains.isEmpty
     }
 
     private var focusedStationID: Station.ID? { selection.focusedCell?.stationID }
@@ -296,24 +302,8 @@ struct TimetableEditingActions {
 
     func paste() {
         switch clipboard.content {
-        case let .trains(trainCopy):
-            let index = makeEditTarget().indexAfterSelection
-            let shiftMinutes = trainCopy.shiftMinutesForNextPaste(step: pasteShiftMinutes)
-            var pastedIDs: [Train.ID]?
-            edit("PasteTrains") { route in
-                pastedIDs = try route.pasteTrains(
-                    trainCopy.trains,
-                    copiedFrom: trainCopy.sourceStations,
-                    direction: direction,
-                    at: index,
-                    in: timetableID,
-                    shiftMinutes: shiftMinutes
-                )
-            }
-            if let pastedIDs {
-                clipboard.recordTrainPaste()
-                selection.selectTrains(Set(pastedIDs))
-            }
+        case .trains:
+            pasteTrains()
 
         case let .stationTimeEntries(entries):
             let entriesByTrainID = makeEditTarget().entriesByTrainID(placing: entries)
@@ -328,6 +318,57 @@ struct TimetableEditingActions {
 
         case nil:
             break
+        }
+    }
+
+    /// 点にフォーカスしていても時刻ではなく列車をコピーする。
+    func copyTrainsInBothDirections() {
+        clipboard.copyTrains(
+            makeEditTarget().selectedTrainsInBothDirections(),
+            stations: document.route.stations
+        )
+    }
+
+    func cutTrainsInBothDirections() {
+        let cutTrains = makeEditTarget().selectedTrainsInBothDirections()
+        clipboard.copyTrains(
+            cutTrains,
+            stations: document.route.stations
+        )
+        edit("CutTrains") { route in
+            try route.removeTrains(
+                Set(cutTrains.map(\.id)),
+                in: timetableID
+            )
+        }
+    }
+
+    func pasteTrains() {
+        guard case let .trains(trainCopy) = clipboard.content else { return }
+
+        let target = makeEditTarget()
+        let shiftMinutes = trainCopy.shiftMinutesForNextPaste(step: pasteShiftMinutes)
+        var pastedIDs: [Train.ID]?
+        edit("PasteTrains") { route in
+            var ids: [Train.ID] = []
+            for trainDirection in TrainDirection.allCases {
+                let trains = trainCopy.trains.filter { $0.direction == trainDirection }
+                guard !trains.isEmpty else { continue }
+
+                ids += try route.pasteTrains(
+                    trains,
+                    copiedFrom: trainCopy.sourceStations,
+                    direction: trainDirection,
+                    at: target.indexAfterSelection(in: trainDirection),
+                    in: timetableID,
+                    shiftMinutes: shiftMinutes
+                )
+            }
+            pastedIDs = ids
+        }
+        if let pastedIDs {
+            clipboard.recordTrainPaste()
+            selection.selectTrains(Set(pastedIDs))
         }
     }
 

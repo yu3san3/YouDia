@@ -21,6 +21,8 @@ struct TimetableEditingActionsTests {
 
     private var downTrains: [Train] { timetable.downTrains }
 
+    private var upTrains: [Train] { timetable.upTrains }
+
     private var stations: [Station] { document.route.stations }
 
     @Test("セルを範囲で選んだ場合、駅扱いの変更の対象が範囲にある駅と列車になる")
@@ -174,6 +176,66 @@ struct TimetableEditingActionsTests {
         #expect(numbersAfterCut == ["1093"])
         #expect(numbersAfterPaste == ["1093", "307"])
         #expect(selection.trainIDs == [downTrains[1].id])
+    }
+
+    @Test("ダイヤグラムで点にフォーカスして列車をコピーし貼り付けた場合、時刻ではなく列車が選んだ列車の直後に入る")
+    func copyAndPasteTrainsWhileCellFocused() {
+        let actions = makeTimetableEditingActions()
+        selection.focus(
+            document.route.cellInFirstDownTimetable(
+                trainIndex: 0,
+                stationIndex: 0,
+                kind: .departure
+            ))
+
+        actions.copyTrainsInBothDirections()
+        actions.pasteTrains()
+
+        let numbers = downTrains.map(\.number)
+        #expect(numbers == ["307", "307", "1093"])
+    }
+
+    @Test("上りと下りの列車をコピーして貼り付けた場合、それぞれ元の向きで同じ向きの選んだ列車の直後に入り、貼り付けた列車が選ばれる")
+    func copyAndPasteTrainsInBothDirections() {
+        let actions = makeTimetableEditingActions()
+        selection.selectTrains([downTrains[0].id, upTrains[0].id])
+
+        actions.copyTrainsInBothDirections()
+        actions.pasteTrains()
+
+        let downNumbers = downTrains.map(\.number)
+        let upNumbers = upTrains.map(\.number)
+        let pastedTrainIDs: Set<Train.ID> = [downTrains[1].id, upTrains[1].id]
+        #expect(downNumbers == ["307", "307", "1093"])
+        #expect(upNumbers == ["100", "100"])
+        #expect(selection.trainIDs == pastedTrainIDs)
+    }
+
+    @Test("時刻をコピーした場合、ダイヤグラムで列車を貼り付けられない")
+    func cannotPasteTrainsAfterCopyingTimes() {
+        let actions = makeTimetableEditingActions()
+        selection.focus(
+            document.route.cellInFirstDownTimetable(
+                trainIndex: 0,
+                stationIndex: 0,
+                kind: .departure
+            ))
+
+        actions.copy()
+
+        #expect(!actions.canPasteTrains)
+    }
+
+    @Test("上りと下りの列車を切り取った場合、両方の向きから列車が消える")
+    func cutTrainsInBothDirections() {
+        let actions = makeTimetableEditingActions()
+        selection.selectTrains([downTrains[0].id, upTrains[0].id])
+
+        actions.cutTrainsInBothDirections()
+
+        let downNumbers = downTrains.map(\.number)
+        #expect(downNumbers == ["1093"])
+        #expect(upTrains.isEmpty)
     }
 
     @Test("列車を挿入した場合、フォーカスが足した列車の先頭のセルに移る")
