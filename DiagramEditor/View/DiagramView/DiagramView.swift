@@ -215,7 +215,7 @@ struct DiagramView: View {
             select(target)
             drag = .init(
                 target: target,
-                movesOnlyStation: modifiers.contains(.option),
+                limitsToStation: modifiers.contains(.option),
                 spacing: StationSpacing(route: route)
             )
         case let .dragChanged(translation, _):
@@ -292,17 +292,17 @@ struct DiagramView: View {
             actions.hasSelectedTrains
         else { return .ignored }
 
-        let movesOnlyStation = keyPress.modifiers.contains(.option)
+        let limitsToStation = keyPress.modifiers.contains(.option)
         if actions.hasFocusedCell {
             let scope: FocusedTimeShiftScope =
-                movesOnlyStation ? .focusedStationOnly : .focusedStationAndLater
+                limitsToStation ? .focusedTimeAndLaterInStation : .focusedTimeAndLater
             actions.shiftTimes(
                 by: minutes,
                 scope: scope
             )
             return .handled
         }
-        guard !movesOnlyStation else { return .ignored }
+        guard !limitsToStation else { return .ignored }
 
         actions.shiftWholeTrainTimes(by: minutes)
         return .handled
@@ -311,16 +311,17 @@ struct DiagramView: View {
 
 private struct DiagramDrag: Equatable {
     let target: DiagramHitTarget
-    let movesOnlyStation: Bool
+    let limitsToStation: Bool
     let spacing: StationSpacing
     var minutes = 0
 
     var trainID: Train.ID { target.trainID }
 
     var scope: TimeShiftScope {
-        guard let stationID = target.cell?.stationID else { return .wholeTrain }
+        guard let cell = target.cell else { return .wholeTrain }
 
-        return movesOnlyStation ? .stationOnly(stationID) : .stationAndLater(stationID)
+        let reference = cell.stationTimeReference
+        return limitsToStation ? .timeAndLaterInStation(reference) : .timeAndLater(reference)
     }
 
     func apply(

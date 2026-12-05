@@ -50,23 +50,13 @@ extension Route {
                 secondsSinceMidnight: oldTime.secondsSinceMidnight - oldTime.second
             )
             let offset = time.elapsed(since: displayedOldTime)
-            let isArrivalChanged = kind == .arrival
-            let departureTimeAtStation =
-                isArrivalChanged ? train.stationTimes[stationID]?.departure : nil
-            if let departureTimeAtStation {
-                train.setTime(
-                    departureTimeAtStation.adding(offset),
-                    of: .departure,
-                    at: stationID
-                )
-            }
-
-            let laterStationIDs = route.stationIDs(inOrderOf: train.direction)
-                .drop { $0 != stationID }
-                .dropFirst()
             train.shiftTimes(
                 by: offset,
-                at: laterStationIDs
+                after: .init(
+                    stationID: stationID,
+                    kind: kind
+                ),
+                orderedStationIDs: route.stationIDs(inOrderOf: train.direction)
             )
         }
     }

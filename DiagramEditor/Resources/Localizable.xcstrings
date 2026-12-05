@@ -1949,7 +1949,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以降の駅を -1 分"
+            "value" : "ここから以降を -1 分"
           }
         }
       }
@@ -1965,7 +1965,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以降の駅を +1 分"
+            "value" : "ここから以降を +1 分"
           }
         }
       }
