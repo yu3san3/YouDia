@@ -23,30 +23,26 @@ struct TimetableEditingActionsTests {
 
     private var stations: [Station] { document.route.stations }
 
-    @Test("セルを範囲で選んだ場合、集計と変更の対象が範囲にある駅と列車になる")
-    func handlingOfCellRange() throws {
+    @Test("セルを範囲で選んだ場合、駅扱いの変更の対象が範囲にある駅と列車になる")
+    func handlingOfCellRange() {
         let actions = makeTimetableEditingActions()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 1,
                 kind: .arrival
             ))
         selection.extendCellRange(
-            to: cell(
+            to: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 1,
                 kind: .departure
             ),
-            in: cellOrder
+            in: document.route.firstDownTimetableCellOrder
         )
 
-        let summary = try #require(actions.handlingSummary)
         actions.setHandling(.pass)
 
-        #expect(summary.stationNames == ["山王"])
-        #expect(summary.coverage(of: .pass) == .someTargets)
-        #expect(summary.coverage(of: .stop) == .someTargets)
         let handlingsInRange = downTrains.map { $0.handling(at: stations[1].id) }
         let handlingsOutOfRange = downTrains.map { $0.handling(at: stations[0].id) }
         #expect(handlingsInRange == [.pass, .pass])
@@ -57,29 +53,29 @@ struct TimetableEditingActionsTests {
     func keepsSelectionInCellRange() {
         let actions = makeTimetableEditingActions()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 0,
                 kind: .departure
             ))
         selection.extendCellRange(
-            to: cell(
+            to: document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 1,
                 kind: .arrival
             ),
-            in: cellOrder
+            in: document.route.firstDownTimetableCellOrder
         )
 
         let keepsOnCellInRange = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 1,
                 kind: .departure
             )
         )
         let keepsOnCellOfOtherTrain = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 0,
                 kind: .departure
@@ -96,14 +92,14 @@ struct TimetableEditingActionsTests {
         selection.selectTrains([downTrains[0].id])
 
         let keepsOnSelectedTrain = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 2,
                 kind: .arrival
             )
         )
         let keepsOnOtherTrain = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 2,
                 kind: .arrival
@@ -114,47 +110,23 @@ struct TimetableEditingActionsTests {
         #expect(!keepsOnOtherTrain)
     }
 
-    @Test("1 駅 × 1 列車を選んだ場合だけ、その駅の時刻の欄ができる")
-    func stationTimeFieldGroup() throws {
-        let actions = makeTimetableEditingActions()
-        selection.focus(
-            cell(
-                trainIndex: 1,
-                stationIndex: 1,
-                kind: .arrival
-            ))
-
-        let fieldGroup = try #require(actions.stationTimeFieldGroup)
-        selection.extendCellRange(
-            to: cell(
-                trainIndex: 0,
-                stationIndex: 1,
-                kind: .arrival
-            ),
-            in: cellOrder
-        )
-
-        #expect(fieldGroup.fields.map(\.text) == ["1013", "1013"])
-        #expect(actions.stationTimeFieldGroup == nil)
-    }
-
     @Test("範囲を選んで時刻を消した場合、範囲の時刻だけが消える")
     func clearTimesInRange() {
         let departureOutOfRange = downTrains[1].stationTimes[stations[1].id]?.departure
         let actions = makeTimetableEditingActions()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 0,
                 kind: .departure
             ))
         selection.extendCellRange(
-            to: cell(
+            to: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 1,
                 kind: .arrival
             ),
-            in: cellOrder
+            in: document.route.firstDownTimetableCellOrder
         )
 
         actions.clearSelectedTimes()
@@ -170,7 +142,7 @@ struct TimetableEditingActionsTests {
         let actions = makeTimetableEditingActions()
         let sourceDeparture = downTrains[1].stationTimes[stations[0].id]?.departure
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 0,
                 kind: .departure
@@ -178,7 +150,7 @@ struct TimetableEditingActionsTests {
 
         actions.copy()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 0,
                 kind: .departure
@@ -211,33 +183,13 @@ struct TimetableEditingActionsTests {
 
         actions.insertNewTrain(.before(downTrains[1].id))
 
-        let firstCellOfInsertedTrain = cell(
+        let firstCellOfInsertedTrain = document.route.cellInFirstDownTimetable(
             trainIndex: 1,
             stationIndex: 0,
             kind: .departure
         )
         #expect(downTrains.count == 3)
         #expect(selection.focusedCell == firstCellOfInsertedTrain)
-    }
-
-    private var cellOrder: TimetableCellOrder {
-        .init(
-            stations: stations,
-            trainIDs: downTrains.map(\.id),
-            direction: .down
-        )
-    }
-
-    private func cell(
-        trainIndex: Int,
-        stationIndex: Int,
-        kind: StationTime.TimeKind
-    ) -> TimetableCell {
-        .init(
-            trainID: downTrains[trainIndex].id,
-            stationID: stations[stationIndex].id,
-            kind: kind
-        )
     }
 
     private func makeTimetableEditingActions() -> TimetableEditingActions {

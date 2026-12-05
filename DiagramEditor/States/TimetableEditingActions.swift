@@ -17,12 +17,6 @@ struct TimetableEditingActions {
 
     var hasSelectedTrains: Bool { !selection.trainIDs.isEmpty }
 
-    var handlingSummary: StationHandlingSummary? { makeEditTarget().makeHandlingSummary() }
-
-    var stationTimeFieldGroup: StationTimeFieldGroup? {
-        makeEditTarget().makeStationTimeFieldGroup()
-    }
-
     var canPaste: Bool {
         switch clipboard.content {
         case let .trains(trainCopy): !trainCopy.trains.isEmpty

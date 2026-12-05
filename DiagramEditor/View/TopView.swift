@@ -106,9 +106,13 @@ struct TopView: View {
                 }
             )
             .inspector(isPresented: $isInspectorPresented) {
+                let editTarget = isDocumentEditable ? makeEditTarget(route: document.route) : nil
+
                 SelectionInspectorView(
                     trains: selectedTrains,
                     trainTypes: document.route.trainTypes,
+                    handlingSummary: editTarget?.makeHandlingSummary(),
+                    stationTimeFieldGroup: editTarget?.makeStationTimeFieldGroup(),
                     actions: timetableEditingActions,
                     focusRequestedField: $focusRequestedInspectorField
                 )
@@ -188,6 +192,17 @@ struct TopView: View {
             if sidebarSelection == nil {
                 sidebarSelection = document.route.timetables.first.map { .timetable($0.id) }
             }
+        }
+    }
+
+    private func makeEditTarget(route: Route) -> TimetableEditTarget? {
+        selectedTimetableID.map { timetableID in
+            .init(
+                route: route,
+                timetableID: timetableID,
+                direction: timetableDirection,
+                selection: editorSelection
+            )
         }
     }
 
