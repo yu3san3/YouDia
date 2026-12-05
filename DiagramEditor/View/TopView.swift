@@ -25,6 +25,7 @@ struct TopView: View {
     @State private var focusRequestedInspectorField: FocusableInspectorField?
     @State private var isStationTimeCopyPresented = false
     @State private var editingError: (any Error)?
+    @State private var timeShiftDuringDrag: TrainTimeShift?
 
     private var isDiagramShown: Bool {
         selectedTimetableID != nil && layout.showsDiagram
@@ -38,13 +39,6 @@ struct TopView: View {
         guard case let .timetable(timetableID) = sidebarSelection else { return nil }
 
         return document.route.timetable(with: timetableID)?.id
-    }
-
-    private var selectedTrains: [Train] {
-        guard let selectedTimetableID else { return [] }
-
-        let trains = document.route.timetable(with: selectedTimetableID)?.allTrains ?? []
-        return trains.filter { editorSelection.trainIDs.contains($0.id) }
     }
 
     private var printingActions: PrintingActions? {
@@ -83,6 +77,9 @@ struct TopView: View {
     }
 
     var body: some View {
+        // 読む箇所ごとにずれを適用し直さないよう、1 回だけ求める。
+        let displayedRoute = makeDisplayedRoute()
+
         NavigationSplitView {
             SidebarView(
                 route: document.route,
@@ -91,7 +88,7 @@ struct TopView: View {
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
             DetailView(
-                route: document.route,
+                route: displayedRoute,
                 sidebarSelection: sidebarSelection,
                 selectedTimetableID: selectedTimetableID,
                 layout: layout,
@@ -99,6 +96,7 @@ struct TopView: View {
                 diagramViewState: diagramViewState,
                 editorSelection: editorSelection,
                 actions: timetableEditingActions,
+                timeShiftDuringDrag: $timeShiftDuringDrag,
                 onOpenTrain: showTimetable,
                 onOpenSelectionInspector: { field in
                     isInspectorPresented = true
@@ -106,9 +104,13 @@ struct TopView: View {
                 }
             )
             .inspector(isPresented: $isInspectorPresented) {
+                let editTarget = isDocumentEditable ? makeEditTarget(route: displayedRoute) : nil
+
                 SelectionInspectorView(
-                    trains: selectedTrains,
-                    trainTypes: document.route.trainTypes,
+                    trains: selectedTrains(in: displayedRoute),
+                    trainTypes: displayedRoute.trainTypes,
+                    handlingSummary: editTarget?.makeHandlingSummary(),
+                    stationTimeFieldGroup: editTarget?.makeStationTimeFieldGroup(),
                     actions: timetableEditingActions,
                     focusRequestedField: $focusRequestedInspectorField
                 )
@@ -191,6 +193,34 @@ struct TopView: View {
         }
     }
 
+    private func selectedTrains(in route: Route) -> [Train] {
+        guard let selectedTimetableID else { return [] }
+
+        let trains = route.timetable(with: selectedTimetableID)?.allTrains ?? []
+        return trains.filter { editorSelection.trainIDs.contains($0.id) }
+    }
+
+    private func makeDisplayedRoute() -> Route {
+        let shiftedRoute = selectedTimetableID.flatMap { timetableID in
+            try? timeShiftDuringDrag?.applied(
+                to: document.route,
+                in: timetableID
+            )
+        }
+        return shiftedRoute ?? document.route
+    }
+
+    private func makeEditTarget(route: Route) -> TimetableEditTarget? {
+        selectedTimetableID.map { timetableID in
+            .init(
+                route: route,
+                timetableID: timetableID,
+                direction: timetableDirection,
+                selection: editorSelection
+            )
+        }
+    }
+
     private func showTimetable() {
         if layout == .diagram {
             layout = .defaultSplit
@@ -198,7 +228,7 @@ struct TopView: View {
     }
 
     private func showTimetableOfSelectedTrains() {
-        let directions = Set(selectedTrains.map(\.direction))
+        let directions = Set(selectedTrains(in: document.route).map(\.direction))
         let isSingleDirection = directions.count == 1
         let selectedDirection = directions.first
         guard
@@ -219,6 +249,7 @@ struct TopView: View {
         let diagramViewState: DiagramViewState
         let editorSelection: EditorSelection
         let actions: TimetableEditingActions?
+        @Binding var timeShiftDuringDrag: TrainTimeShift?
         let onOpenTrain: () -> Void
         let onOpenSelectionInspector: (FocusableInspectorField?) -> Void
 
@@ -240,6 +271,7 @@ struct TopView: View {
                         diagramViewState: diagramViewState,
                         selection: editorSelection,
                         actions: actions,
+                        timeShiftDuringDrag: $timeShiftDuringDrag,
                         onOpenTrain: onOpenTrain,
                         onOpenSelectionInspector: onOpenSelectionInspector
                     )

@@ -16,12 +16,13 @@ struct DiagramView: View {
     let selection: EditorSelection
     let scrollPosition: CanvasScrollPosition
     let actions: TimetableEditingActions?
+    @Binding var timeShiftDuringDrag: TrainTimeShift?
     var onOpenTrain: (() -> Void)?
 
     @Environment(\.isDocumentEditable) private var isDocumentEditable
 
     @State private var geometry: DiagramGeometry?
-    @State private var drag: DiagramDrag?
+    @State private var spacingDuringDrag: StationSpacing?
     @State private var hoveredTarget: DiagramHitTarget?
     @State private var hoveredCell: TimetableCell?
     @State private var revealRequest: CanvasRevealRequest?
@@ -29,28 +30,16 @@ struct DiagramView: View {
     @State private var needsReveal = false
 
     private var geometryInput: DiagramGeometry.Input {
-        guard let drag else {
-            return .init(
-                route: route,
-                timetableID: timetableID
-            )
-        }
-
-        var previewRoute = route
-        try? drag.apply(
-            to: &previewRoute,
-            timetableID: timetableID
-        )
-        return .init(
-            route: previewRoute,
+        .init(
+            route: route,
             timetableID: timetableID,
-            spacing: drag.spacing
+            spacing: spacingDuringDrag
         )
     }
 
     private var shownHoveredCell: TimetableCell? {
         guard
-            drag == nil,
+            timeShiftDuringDrag == nil,
             let hoveredCell,
             selection.trainIDs.contains(hoveredCell.trainID)
         else { return nil }
@@ -59,7 +48,7 @@ struct DiagramView: View {
     }
 
     private var cursor: CanvasCursor {
-        if drag != nil {
+        if timeShiftDuringDrag != nil {
             return .closedHand
         }
         return canDrag(hoveredTarget) ? .openHand : .arrow
@@ -129,6 +118,7 @@ struct DiagramView: View {
         }
         .onDisappear {
             diagramViewState.isKeyboardFocused = false
+            endDrag()
         }
         .onChange(of: selection.focusedCell) {
             let isFocusedOnCanvas = selection.focusedCell == cellFocusedOnCanvas
@@ -141,7 +131,7 @@ struct DiagramView: View {
 
     private func makeContent(geometry: DiagramGeometry) -> DiagramCanvasContent {
         let emphasizedTrainIDs = selection.trainIDs.union(
-            [hoveredTarget?.trainID, drag?.trainID].compactMap { $0 }
+            [hoveredTarget?.trainID, timeShiftDuringDrag?.trainID].compactMap { $0 }
         )
         return .init(
             geometry: geometry,
@@ -155,7 +145,7 @@ struct DiagramView: View {
     }
 
     private func revealFocusedCell() {
-        guard drag == nil else { return }
+        guard timeShiftDuringDrag == nil else { return }
 
         let rect = geometry.flatMap { geometry in
             selection.focusedCell.flatMap { cell in
@@ -212,32 +202,41 @@ struct DiagramView: View {
                 let target
             else { return }
 
+            let reference = target.cell?.stationTimeReference
+            let limitsToStation = modifiers.contains(.option)
+            let scope: TimeShiftScope =
+                switch (reference, limitsToStation) {
+                case (nil, _): .wholeTrain
+                case let (reference?, true): .timeAndLaterInStation(reference)
+                case let (reference?, false): .timeAndLater(reference)
+                }
             select(target)
-            drag = .init(
-                target: target,
-                limitsToStation: modifiers.contains(.option),
-                spacing: StationSpacing(route: route)
+            timeShiftDuringDrag = .init(
+                trainID: target.trainID,
+                scope: scope
             )
+            spacingDuringDrag = StationSpacing(route: route)
         case let .dragChanged(translation, _):
             let minutes = Int((translation.width / content.scale.horizontal).rounded())
-            if drag?.minutes != minutes {
-                drag?.minutes = minutes
+            if timeShiftDuringDrag?.minutes != minutes {
+                timeShiftDuringDrag?.minutes = minutes
             }
         case let .dragEnded(translation, _):
-            guard var drag else { return }
+            guard var timeShift = timeShiftDuringDrag else { return }
 
-            drag.minutes = Int((translation.width / content.scale.horizontal).rounded())
-            self.drag = nil
-            guard drag.minutes != 0 else { return }
+            timeShift.minutes = Int((translation.width / content.scale.horizontal).rounded())
+            endDrag()
+            guard timeShift.minutes != 0 else { return }
 
-            actions?.shiftTimes(
-                ofTrain: drag.trainID,
-                by: drag.minutes,
-                scope: drag.scope
-            )
+            actions?.shiftTimes(timeShift)
         case .dragCancelled:
-            drag = nil
+            endDrag()
         }
+    }
+
+    private func endDrag() {
+        timeShiftDuringDrag = nil
+        spacingDuringDrag = nil
     }
 
     private func hitTarget(
@@ -287,7 +286,7 @@ struct DiagramView: View {
         guard
             minutes != 0,
             hasNoOtherModifiers,
-            drag == nil,
+            timeShiftDuringDrag == nil,
             let actions,
             actions.hasSelectedTrains
         else { return .ignored }
@@ -309,34 +308,6 @@ struct DiagramView: View {
     }
 }
 
-private struct DiagramDrag: Equatable {
-    let target: DiagramHitTarget
-    let limitsToStation: Bool
-    let spacing: StationSpacing
-    var minutes = 0
-
-    var trainID: Train.ID { target.trainID }
-
-    var scope: TimeShiftScope {
-        guard let cell = target.cell else { return .wholeTrain }
-
-        let reference = cell.stationTimeReference
-        return limitsToStation ? .timeAndLaterInStation(reference) : .timeAndLater(reference)
-    }
-
-    func apply(
-        to route: inout Route,
-        timetableID: Timetable.ID
-    ) throws {
-        try route.shiftTimes(
-            ofTrain: target.trainID,
-            in: timetableID,
-            by: minutes,
-            scope: scope
-        )
-    }
-}
-
 #Preview {
     DiagramView(
         route: .sample,
@@ -345,6 +316,7 @@ private struct DiagramDrag: Equatable {
         diagramViewState: .init(),
         selection: .init(),
         scrollPosition: .init(),
-        actions: nil
+        actions: nil,
+        timeShiftDuringDrag: .constant(nil)
     )
 }

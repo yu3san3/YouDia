@@ -4,6 +4,8 @@ import SwiftUI
 struct SelectionInspectorView: View {
     let trains: [Train]
     let trainTypes: [TrainType]
+    let handlingSummary: StationHandlingSummary?
+    let stationTimeFieldGroup: StationTimeFieldGroup?
     let actions: TimetableEditingActions?
     @Binding var focusRequestedField: FocusableInspectorField?
 
@@ -87,10 +89,10 @@ struct SelectionInspectorView: View {
                     .labelsHidden()
                 }
 
-                if let handlingSummary = actions?.handlingSummary {
+                if let handlingSummary {
                     StationSection(
                         handlingSummary: handlingSummary,
-                        timeFieldGroup: actions?.stationTimeFieldGroup,
+                        timeFieldGroup: stationTimeFieldGroup,
                         onSelectHandling: { handling in
                             actions?.setHandling(handling)
                         },
@@ -155,6 +157,8 @@ enum FocusableInspectorField {
     SelectionInspectorView(
         trains: Array(Route.sample.timetables[0].downTrains.prefix(1)),
         trainTypes: Route.sample.trainTypes,
+        handlingSummary: nil,
+        stationTimeFieldGroup: nil,
         actions: nil,
         focusRequestedField: .constant(nil)
     )

@@ -504,11 +504,16 @@ struct TimeTableView: View {
                 at: location,
                 content: content
             ) != nil
-        let handlingSummary = actions.handlingSummary
-        guard
-            showsHandlingItems,
-            let handlingSummary
-        else { return trainItems }
+        guard showsHandlingItems else { return trainItems }
+
+        let editTarget = TimetableEditTarget(
+            route: route,
+            timetableID: timetableID,
+            direction: direction,
+            selection: selection
+        )
+        let handlingSummary = editTarget.makeHandlingSummary()
+        guard let handlingSummary else { return trainItems }
 
         let handlingItems: [CanvasMenuItem] = StationHandling.displayOrder.map { handling in
             let coverage = handlingSummary.coverage(of: handling)
