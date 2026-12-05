@@ -72,17 +72,11 @@ struct TimetableEditingActions {
     }
 
     /// ダイヤグラムでドラッグした列車と駅は選択と一致しないことがあるため、選択ではなく引数で対象を受け取る。
-    func shiftTimes(
-        ofTrain trainID: Train.ID,
-        by minutes: Int,
-        scope: TimeShiftScope
-    ) {
+    func shiftTimes(_ timeShift: TrainTimeShift) {
         edit("MoveTrain") { route in
-            try route.shiftTimes(
-                ofTrain: trainID,
-                in: timetableID,
-                by: minutes,
-                scope: scope
+            route = try timeShift.applied(
+                to: route,
+                in: timetableID
             )
         }
     }
