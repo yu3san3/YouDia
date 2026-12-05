@@ -19,10 +19,16 @@ struct TimetableEditingActions {
 
     var canPaste: Bool {
         switch clipboard.content {
-        case let .trains(trainCopy): !trainCopy.trains.isEmpty
+        case .trains: canPasteTrains
         case .stationTimeEntries: selection.cellRange != nil
         case nil: false
         }
+    }
+
+    var canPasteTrains: Bool {
+        guard case let .trains(trainCopy) = clipboard.content else { return false }
+
+        return !trainCopy.trains.isEmpty
     }
 
     private var focusedStationID: Station.ID? { selection.focusedCell?.stationID }
@@ -312,6 +318,28 @@ struct TimetableEditingActions {
 
         case nil:
             break
+        }
+    }
+
+    /// 点にフォーカスしていても時刻ではなく列車をコピーする。
+    func copyTrainsInBothDirections() {
+        clipboard.copyTrains(
+            makeEditTarget().selectedTrainsInBothDirections(),
+            stations: document.route.stations
+        )
+    }
+
+    func cutTrainsInBothDirections() {
+        let cutTrains = makeEditTarget().selectedTrainsInBothDirections()
+        clipboard.copyTrains(
+            cutTrains,
+            stations: document.route.stations
+        )
+        edit("CutTrains") { route in
+            try route.removeTrains(
+                Set(cutTrains.map(\.id)),
+                in: timetableID
+            )
         }
     }
 

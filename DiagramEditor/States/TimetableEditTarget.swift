@@ -59,6 +59,11 @@ struct TimetableEditTarget {
         directionTrains.filter { selectedTrainIDs.contains($0.id) }
     }
 
+    func selectedTrainsInBothDirections() -> [Train] {
+        let allTrains = timetable?.allTrains ?? []
+        return allTrains.filter { selectedTrainIDs.contains($0.id) }
+    }
+
     /// 同じ向きの列車を選んでいなければ末尾を返す。
     func indexAfterSelection(in direction: TrainDirection) -> Int {
         let trains = timetable?.trains(for: direction) ?? []
