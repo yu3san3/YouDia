@@ -65,39 +65,23 @@ struct TimetableEditingActions {
             case .focusedTimeAndLaterInStation: .timeAndLaterInStation(reference)
             case .focusedTimeAndLater: .timeAndLater(reference)
             }
-        edit("ShiftTimes") { route in
-            for trainID in selection.trainIDs {
-                try route.shiftTimes(
-                    ofTrain: trainID,
-                    in: timetableID,
-                    by: minutes,
-                    scope: timeShiftScope
-                )
-            }
-        }
+        let timeShift = TrainTimeShift(
+            trainIDs: selection.trainIDs,
+            scope: timeShiftScope,
+            minutes: minutes
+        )
+        apply(
+            timeShift,
+            actionName: "ShiftTimes"
+        )
     }
 
-    /// ダイヤグラムでドラッグした列車と駅は選択と一致しないことがあるため、選択ではなく引数で対象を受け取る。
+    /// ダイヤグラムは、表示していない向きの列車を動かさず、ドラッグで掴んだ時刻を基準にする。このため、選択とフォーカスからではなく引数で対象を受け取る。
     func shiftTimes(_ timeShift: TrainTimeShift) {
-        edit("MoveTrain") { route in
-            route = try timeShift.applied(
-                to: route,
-                in: timetableID
-            )
-        }
-    }
-
-    func shiftWholeTrainTimes(by minutes: Int) {
-        edit("ShiftTimes") { route in
-            for trainID in selection.trainIDs {
-                try route.shiftTimes(
-                    ofTrain: trainID,
-                    in: timetableID,
-                    by: minutes,
-                    scope: .wholeTrain
-                )
-            }
-        }
+        apply(
+            timeShift,
+            actionName: "MoveTrain"
+        )
     }
 
     func setHandling(_ handling: StationHandling) {
@@ -462,6 +446,18 @@ struct TimetableEditingActions {
             direction: direction,
             selection: selection
         )
+    }
+
+    private func apply(
+        _ timeShift: TrainTimeShift,
+        actionName: LocalizedStringResource
+    ) {
+        edit(actionName) { route in
+            route = try timeShift.applied(
+                to: route,
+                in: timetableID
+            )
+        }
     }
 
     private func edit(
