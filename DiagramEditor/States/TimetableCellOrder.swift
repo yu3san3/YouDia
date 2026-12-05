@@ -133,11 +133,7 @@ struct TimetableCellOrder: Sendable {
 
     private func position(of cell: TimetableCell) -> (columnIndex: Int, rowIndex: Int)? {
         let columnIndex = trainIDs.firstIndex(of: cell.trainID)
-        let reference = StationTimeReference(
-            stationID: cell.stationID,
-            kind: cell.kind
-        )
-        let rowIndex = rows.firstIndex(of: reference)
+        let rowIndex = rows.firstIndex(of: cell.stationTimeReference)
         guard
             let columnIndex,
             let rowIndex
