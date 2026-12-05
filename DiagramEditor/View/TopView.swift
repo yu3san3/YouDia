@@ -17,7 +17,7 @@ struct TopView: View {
     @AppStorage(AppStorageKey.pasteShiftMinutes) private var pasteShiftMinutes = 0
 
     @State private var sidebarSelection: SidebarSelection?
-    @State private var layout = EditorLayout.splitVertically
+    @State private var layout = EditorLayout.defaultSplit
     @State private var timetableDirection = TrainDirection.down
     @State private var diagramViewState = DiagramViewState()
     @State private var editorSelection = EditorSelection()
@@ -193,7 +193,7 @@ struct TopView: View {
 
     private func showTimetable() {
         if layout == .diagram {
-            layout = .splitVertically
+            layout = .defaultSplit
         }
     }
 
