@@ -30,9 +30,9 @@ struct StationListView: View {
                     title: "StationName",
                     text: station.name
                 ) { newName in
-                    updateStation(
+                    editStation(
                         station.id,
-                        "EditStationName"
+                        actionName: "EditStationName"
                     ) { $0.name = newName }
                 }
                 .labelsHidden()
@@ -204,9 +204,9 @@ struct StationListView: View {
         .init(
             get: { station[keyPath: keyPath] },
             set: { newValue in
-                updateStation(
+                editStation(
                     station.id,
-                    actionName
+                    actionName: actionName
                 ) { $0[keyPath: keyPath] = newValue }
             }
         )
@@ -219,9 +219,9 @@ struct StationListView: View {
         .init(
             get: { station[keyPath: keyPath] == .anytime },
             set: { isShown in
-                updateStation(
+                editStation(
                     station.id,
-                    "ChangeTrainInfoDisplay"
+                    actionName: "ChangeTrainInfoDisplay"
                 ) {
                     $0[keyPath: keyPath] = isShown ? .anytime : .never
                 }
@@ -229,13 +229,13 @@ struct StationListView: View {
         )
     }
 
-    private func updateStation(
+    private func editStation(
         _ stationID: Station.ID,
-        _ actionName: LocalizedStringResource,
+        actionName: LocalizedStringResource,
         _ body: @escaping (inout Station) -> Void
     ) {
-        try? document.edit(
-            actionName,
+        try? document.editRoute(
+            actionName: actionName,
             undoManager: undoManager
         ) { route in
             try route.updateStation(

@@ -280,8 +280,8 @@ extension DiagramGeometry {
                     let distance = distanceByStationID[station.id]
                 else { continue }
 
-                let isSameJunction = junctionFirstRowIDBySecondRowID[station.id] != nil
-                if let previousDistance, !isSameJunction {
+                let isJunctionSecondRow = junctionFirstRowIDBySecondRowID[station.id] != nil
+                if let previousDistance, !isJunctionSecondRow {
                     traveledDistance += abs(distance - previousDistance)
                 }
                 previousDistance = distance

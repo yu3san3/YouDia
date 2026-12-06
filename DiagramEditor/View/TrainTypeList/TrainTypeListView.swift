@@ -19,9 +19,9 @@ struct TrainTypeListView: View {
                     title: "TrainTypeName",
                     text: trainType.name
                 ) { newName in
-                    updateTrainType(
+                    editTrainType(
                         trainType.id,
-                        "EditTrainTypeName"
+                        actionName: "EditTrainTypeName"
                     ) { $0.name = newName }
                 }
                 .labelsHidden()
@@ -33,9 +33,9 @@ struct TrainTypeListView: View {
                     title: "ShortName",
                     text: trainType.shortName
                 ) { newName in
-                    updateTrainType(
+                    editTrainType(
                         trainType.id,
-                        "EditShortName"
+                        actionName: "EditShortName"
                     ) { $0.shortName = newName }
                 }
                 .labelsHidden()
@@ -169,9 +169,9 @@ struct TrainTypeListView: View {
         .init(
             get: { trainType[keyPath: keyPath] },
             set: { newValue in
-                updateTrainType(
+                editTrainType(
                     trainType.id,
-                    actionName
+                    actionName: actionName
                 ) { $0[keyPath: keyPath] = newValue }
             }
         )
@@ -185,9 +185,9 @@ struct TrainTypeListView: View {
             get: { Color(trainType[keyPath: keyPath]) },
             set: { newColor in
                 let rgbColor = DiagramCore.RGBColor(newColor.resolve(in: environment))
-                updateTrainType(
+                editTrainType(
                     trainType.id,
-                    "ChangeColor"
+                    actionName: "ChangeColor"
                 ) { $0[keyPath: keyPath] = rgbColor }
             }
         )
@@ -197,20 +197,20 @@ struct TrainTypeListView: View {
         .init(
             get: { trainType.stopMarkDrawing == .onStop },
             set: { isDrawn in
-                updateTrainType(trainType.id, "ChangeStopMark") {
+                editTrainType(trainType.id, actionName: "ChangeStopMark") {
                     $0.stopMarkDrawing = isDrawn ? .onStop : .never
                 }
             }
         )
     }
 
-    private func updateTrainType(
+    private func editTrainType(
         _ trainTypeID: TrainType.ID,
-        _ actionName: LocalizedStringResource,
+        actionName: LocalizedStringResource,
         _ body: @escaping (inout TrainType) -> Void
     ) {
-        try? document.edit(
-            actionName,
+        try? document.editRoute(
+            actionName: actionName,
             undoManager: undoManager
         ) { route in
             try route.updateTrainType(trainTypeID, body)
@@ -219,8 +219,8 @@ struct TrainTypeListView: View {
 
     private func appendTrainType() {
         let trainType = TrainType(name: String(localized: "NewTrainType"))
-        document.edit(
-            "AddTrainType",
+        document.editRoute(
+            actionName: "AddTrainType",
             undoManager: undoManager
         ) { route in
             route.appendTrainType(trainType)
@@ -231,8 +231,8 @@ struct TrainTypeListView: View {
     private func duplicateSelectedTrainTypes() {
         let trainTypeIDs = selection
         var duplicateIDs: Set<TrainType.ID> = []
-        try? document.edit(
-            "DuplicateTrainType",
+        try? document.editRoute(
+            actionName: "DuplicateTrainType",
             undoManager: undoManager
         ) { route in
             for trainTypeID in trainTypeIDs {
@@ -246,8 +246,8 @@ struct TrainTypeListView: View {
     private func removeSelectedTrainTypes() {
         let trainTypeIDs = selection
         do {
-            try document.edit(
-                "DeleteTrainType",
+            try document.editRoute(
+                actionName: "DeleteTrainType",
                 undoManager: undoManager
             ) { route in
                 for trainTypeID in trainTypeIDs {
@@ -262,8 +262,8 @@ struct TrainTypeListView: View {
 
     private func moveSelectedTrainTypes(by offset: Int) {
         let trainTypeIDs = selection
-        document.edit(
-            "MoveTrainType",
+        document.editRoute(
+            actionName: "MoveTrainType",
             undoManager: undoManager
         ) { route in
             route.moveTrainTypes(trainTypeIDs, by: offset)

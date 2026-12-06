@@ -27,9 +27,9 @@ struct SelectionInspectorView: View {
                         prompt: commonValue(\.number) == nil ? Text("MultipleValues") : nil,
                         isFocusRequested: focusRequestBinding(for: .number)
                     ) { newValue in
-                        actions?.updateTrains(
+                        actions?.editTrains(
                             trainIDs,
-                            "EditTrainNumber"
+                            actionName: "EditTrainNumber"
                         ) { $0.number = newValue }
                     }
 
@@ -51,9 +51,9 @@ struct SelectionInspectorView: View {
                         prompt: commonValue(\.name) == nil ? Text("MultipleValues") : nil,
                         isFocusRequested: focusRequestBinding(for: .name)
                     ) { newValue in
-                        actions?.updateTrains(
+                        actions?.editTrains(
                             trainIDs,
-                            "EditTrainName"
+                            actionName: "EditTrainName"
                         ) { $0.name = newValue }
                     }
 
@@ -62,9 +62,9 @@ struct SelectionInspectorView: View {
                         text: commonValue(\.suffixNumber) ?? "",
                         prompt: commonValue(\.suffixNumber) == nil ? Text("MultipleValues") : nil
                     ) { newValue in
-                        actions?.updateTrains(
+                        actions?.editTrains(
                             trainIDs,
-                            "EditSuffixNumber"
+                            actionName: "EditSuffixNumber"
                         ) {
                             $0.suffixNumber = newValue
                         }
@@ -81,9 +81,9 @@ struct SelectionInspectorView: View {
                         axis: .vertical,
                         isFocusRequested: focusRequestBinding(for: .remark)
                     ) { newValue in
-                        actions?.updateTrains(
+                        actions?.editTrains(
                             trainIDs,
-                            "EditRemark"
+                            actionName: "EditRemark"
                         ) { $0.remark = newValue }
                     }
                     .labelsHidden()
@@ -126,9 +126,9 @@ struct SelectionInspectorView: View {
             set: { newValue in
                 guard let newValue else { return }
 
-                actions?.updateTrains(
+                actions?.editTrains(
                     trainIDs,
-                    "ChangeTrainType"
+                    actionName: "ChangeTrainType"
                 ) { $0.trainTypeID = newValue }
             }
         )

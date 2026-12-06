@@ -15,8 +15,8 @@ struct RouteInfoView: View {
         .init(
             get: { route.defaultStationSpacing.minutes },
             set: { minutes in
-                document.edit(
-                    "EditDefaultStationSpacing",
+                document.editRoute(
+                    actionName: "EditDefaultStationSpacing",
                     undoManager: undoManager
                 ) { route in
                     route.defaultStationSpacing = .init(minutes: minutes)
@@ -29,14 +29,22 @@ struct RouteInfoView: View {
         Form {
             Section {
                 CommittingTextField(title: "RouteName", text: route.name) { newName in
-                    document.edit("EditRouteName", undoManager: undoManager) { $0.name = newName }
+                    document.editRoute(
+                        actionName: "EditRouteName",
+                        undoManager: undoManager
+                    ) {
+                        $0.name = newName
+                    }
                 }
 
                 CommittingTextField(
                     title: "DiagramStartTime",
                     text: route.diagramStartTime.timetableText
                 ) { text in
-                    try? document.edit("EditDiagramStartTime", undoManager: undoManager) { route in
+                    try? document.editRoute(
+                        actionName: "EditDiagramStartTime",
+                        undoManager: undoManager
+                    ) { route in
                         route.diagramStartTime = try TrainTime(timetableText: text)
                     }
                 }
@@ -88,7 +96,12 @@ struct RouteInfoView: View {
         guard commentDraft != route.comment else { return }
 
         let comment = commentDraft
-        document.edit("EditComment", undoManager: undoManager) { $0.comment = comment }
+        document.editRoute(
+            actionName: "EditComment",
+            undoManager: undoManager
+        ) {
+            $0.comment = comment
+        }
     }
 }
 

@@ -16,7 +16,7 @@ struct PrintingActions {
             trainTypes: route.trainTypes,
             direction: direction
         )
-        run(content: TimetableCanvasContent(grid: grid))
+        runPrintOperation(for: TimetableCanvasContent(grid: grid))
     }
 
     func printDiagram() {
@@ -33,10 +33,10 @@ struct PrintingActions {
             emphasizedTrainIDs: [],
             trainLabelVisibility: diagramViewState.trainLabelVisibility
         )
-        run(content: content)
+        runPrintOperation(for: content)
     }
 
-    private func run(content: some FrozenHeaderCanvasContent) {
+    private func runPrintOperation(for content: some FrozenHeaderCanvasContent) {
         #if os(macOS)
             let printView = FrozenHeaderPrintView(
                 content: content,

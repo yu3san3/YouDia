@@ -152,7 +152,7 @@ struct DiagramTrainDrawer {
             .insetBy(dx: -Const.hitTolerance, dy: -Const.hitTolerance)
         let candidates = visibleTrains(in: searchRect).compactMap { trainPath, polylines in
             let distances = polylines.flatMap { polyline in
-                let points = polyline.points.map(coordinates.point)
+                let points = polyline.points.map(coordinates.point(fromGeometry:))
                 return zip(points, points.dropFirst()).map { start, end in
                     Self.distance(from: point, toSegmentFrom: start, to: end)
                 }
@@ -212,7 +212,7 @@ struct DiagramTrainDrawer {
         else { return nil }
 
         return coordinates.point(
-            .init(
+            fromGeometry: .init(
                 x: time.minute,
                 y: visit.distance
             )
@@ -244,7 +244,7 @@ struct DiagramTrainDrawer {
             trainPath.visits.flatMap { visit in
                 visit.selectableTimes.flatMap { time in
                     let stationPoint = coordinates.point(
-                        .init(
+                        fromGeometry: .init(
                             x: time.minute,
                             y: visit.distance
                         )
@@ -280,7 +280,7 @@ struct DiagramTrainDrawer {
                     Const.lineWidth * Const.boldLineWidthScale
                 )
                 let polylines = trainPath.polylines.filter { polyline in
-                    coordinates.rect(polyline.bounds)
+                    coordinates.rect(fromGeometry: polyline.bounds)
                         .insetBy(dx: -maxLineWidth, dy: -maxLineWidth)
                         .intersects(rect)
                 }
@@ -298,7 +298,7 @@ struct DiagramTrainDrawer {
     ) {
         let dwells = trains.flatMap { train in
             train.polylines.flatMap { polyline in
-                let points = polyline.points.map(coordinates.point)
+                let points = polyline.points.map(coordinates.point(fromGeometry:))
                 return zip(points, points.dropFirst())
                     .filter { start, end in start.y == end.y && start.x < end.x }
                     .map { start, end in Dwell(start: start, end: end, train: train) }
@@ -344,7 +344,7 @@ struct DiagramTrainDrawer {
         for train in trains {
             let path = CGMutablePath()
             for polyline in train.polylines {
-                let points = polyline.points.map(coordinates.point)
+                let points = polyline.points.map(coordinates.point(fromGeometry:))
                 var penPoint: CGPoint?
                 for (start, end) in zip(points, points.dropFirst()) where start.y != end.y {
                     if penPoint != start {
@@ -381,7 +381,7 @@ struct DiagramTrainDrawer {
         for train in trains {
             let path = CGMutablePath()
             for polyline in train.polylines {
-                path.addLines(between: polyline.points.map(coordinates.point))
+                path.addLines(between: polyline.points.map(coordinates.point(fromGeometry:)))
             }
 
             context.setLineWidth(lineWidth)
@@ -415,7 +415,9 @@ struct DiagramTrainDrawer {
             guard let style = trainsOfType.first?.style else { continue }
 
             let path = CGMutablePath()
-            for center in trainsOfType.flatMap(\.trainPath.stopMarks).map(coordinates.point) {
+            for center in trainsOfType.flatMap(\.trainPath.stopMarks).map(
+                coordinates.point(fromGeometry:))
+            {
                 let rect = CGRect(
                     x: center.x - Const.stopMarkRadius,
                     y: center.y - Const.stopMarkRadius,
@@ -456,7 +458,7 @@ struct DiagramTrainDrawer {
         else { return }
 
         let maxLabelReach = CGFloat(label.count + 1) * Const.labelFontSize
-        let roughLabelBounds = coordinates.rect(firstPolyline.bounds)
+        let roughLabelBounds = coordinates.rect(fromGeometry: firstPolyline.bounds)
             .insetBy(dx: -maxLabelReach, dy: -maxLabelReach)
         let isRoughlyVisible = dayShifts.contains { shift in
             roughLabelBounds
@@ -468,7 +470,7 @@ struct DiagramTrainDrawer {
         }
         guard isRoughlyVisible else { return }
 
-        let scaledPoints = firstPolyline.points.map(coordinates.point)
+        let scaledPoints = firstPolyline.points.map(coordinates.point(fromGeometry:))
         let firstRun = zip(scaledPoints, scaledPoints.dropFirst()).first { $0.y != $1.y }
         guard let (start, end) = firstRun else { return }
 
@@ -522,7 +524,7 @@ struct DiagramTrainDrawer {
         let runs = dayShifts.flatMap { shift in
             trainPath.polylines.flatMap { polyline in
                 let points = polyline.points.map { point in
-                    let scaledPoint = coordinates.point(point)
+                    let scaledPoint = coordinates.point(fromGeometry: point)
                     return CGPoint(
                         x: scaledPoint.x + shift,
                         y: scaledPoint.y

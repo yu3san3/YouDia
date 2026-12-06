@@ -88,7 +88,7 @@ struct DiagramView: View {
                         )
                     },
                     onPointerEvent: { event in
-                        handle(
+                        handlePointerEvent(
                             event,
                             content: content
                         )
@@ -114,7 +114,7 @@ struct DiagramView: View {
                             hoveredCell = cell
                         }
                     },
-                    onKeyPress: handle,
+                    onKeyPress: handleKeyPress,
                     onFocusChange: { isFocused in
                         diagramViewState.isKeyboardFocused = isFocused
                     },
@@ -186,7 +186,7 @@ struct DiagramView: View {
         )
     }
 
-    private func handle(
+    private func handlePointerEvent(
         _ event: CanvasPointerEvent,
         content: DiagramCanvasContent
     ) {
@@ -289,7 +289,7 @@ struct DiagramView: View {
         selection.focus(cell)
     }
 
-    private func handle(_ keyPress: CanvasKeyPress) -> KeyPress.Result {
+    private func handleKeyPress(_ keyPress: CanvasKeyPress) -> KeyPress.Result {
         let minutes =
             switch keyPress.key {
             case .leftArrow: -1

@@ -11,8 +11,8 @@ struct TimetableEditingActionsTests {
     private let clipboard = TimetableClipboard()
 
     init() {
-        document.edit(
-            "",
+        document.editRoute(
+            actionName: "",
             undoManager: nil
         ) { $0 = .sample }
     }

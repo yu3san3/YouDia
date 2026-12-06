@@ -72,7 +72,7 @@ struct TimetableGrid: Sendable {
                     let isStopWithoutTime = stationTime?.handling == .stop && isTimeOmitted
                     let isOutsideRun =
                         (isArrivalAtOrigin || isDepartureFromTerminal) && isStopWithoutTime
-                    let facesNotGoThrough = Self.facesNotGoThrough(
+                    let isNeighborStationNotGoThrough = Self.isNeighborStationNotGoThrough(
                         timeRow,
                         of: train,
                         orderedStationIDs: orderedStationIDs
@@ -80,7 +80,7 @@ struct TimetableGrid: Sendable {
                     let hasStationTime = stationTime != nil
                     let showsNotGoThrough =
                         hasStationTime
-                        && facesNotGoThrough
+                        && isNeighborStationNotGoThrough
                         && isTimeOmitted
                         && !isOutsideRun
                     if showsNotGoThrough {
@@ -113,7 +113,7 @@ struct TimetableGrid: Sendable {
 
     private static let notGoThroughText = "||"
 
-    private static func facesNotGoThrough(
+    private static func isNeighborStationNotGoThrough(
         _ timeRow: StationTimeReference,
         of train: Train,
         orderedStationIDs: [Station.ID]

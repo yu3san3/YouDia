@@ -95,14 +95,14 @@ struct TimeTableView: View {
                     content: content,
                     scrollPosition: scrollPosition,
                     onPointerEvent: { event in
-                        handle(
+                        handlePointerEvent(
                             event,
                             content: content
                         )
                     },
                     autoscroll: autoscroll,
                     onKeyPress: { keyPress in
-                        handle(
+                        handleKeyPress(
                             keyPress,
                             grid: grid
                         )
@@ -168,7 +168,7 @@ struct TimeTableView: View {
         )
     }
 
-    private func handle(
+    private func handlePointerEvent(
         _ event: CanvasPointerEvent,
         content: TimetableCanvasContent
     ) {
@@ -541,7 +541,7 @@ struct TimeTableView: View {
         return content.cell(at: location.point)
     }
 
-    private func handle(
+    private func handleKeyPress(
         _ keyPress: CanvasKeyPress,
         grid: TimetableGrid
     ) -> KeyPress.Result {
