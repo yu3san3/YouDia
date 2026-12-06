@@ -88,33 +88,18 @@ struct DiagramView: View {
                         )
                     },
                     onPointerEvent: { event in
-                        handle(
+                        handlePointerEvent(
                             event,
                             content: content
                         )
                     },
                     onHover: { location in
-                        let target = location.flatMap { location in
-                            hitTarget(
-                                at: location,
-                                in: content
-                            )
-                        }
-                        if hoveredTarget != target {
-                            hoveredTarget = target
-                        }
-                        let bodyPoint = location.flatMap { $0.region == .body ? $0.point : nil }
-                        let cell = bodyPoint.flatMap { point in
-                            content.nearestCell(
-                                to: point,
-                                ofTrains: selection.trainIDs
-                            )
-                        }
-                        if hoveredCell != cell {
-                            hoveredCell = cell
-                        }
+                        handleHover(
+                            at: location,
+                            content: content
+                        )
                     },
-                    onKeyPress: handle,
+                    onKeyPress: handleKeyPress,
                     onFocusChange: { isFocused in
                         diagramViewState.isKeyboardFocused = isFocused
                     },
@@ -137,7 +122,7 @@ struct DiagramView: View {
         }
         .onDisappear {
             diagramViewState.isKeyboardFocused = false
-            endDrag()
+            resetDragState()
         }
         .onChange(of: selection.focusedCell) {
             let isFocusedOnCanvas = selection.focusedCell == cellFocusedOnCanvas
@@ -186,69 +171,145 @@ struct DiagramView: View {
         )
     }
 
-    private func handle(
+    private func handlePointerEvent(
         _ event: CanvasPointerEvent,
         content: DiagramCanvasContent
     ) {
         switch event {
         case let .click(location, modifiers, clickCount):
-            guard location.region == .body else { return }
-
-            let target = hitTarget(
+            handleClick(
                 at: location,
-                in: content
+                modifiers: modifiers,
+                clickCount: clickCount,
+                content: content
             )
-            let isSingleClick = clickCount < 2
-            let togglesSelection = !modifiers.isDisjoint(with: [.command, .shift])
-            if isSingleClick, let target, togglesSelection {
-                selection.toggleTrain(target.trainID)
-            } else {
-                select(target)
-            }
-            let opensTrain = !isSingleClick && target != nil
-            if opensTrain {
-                onOpenTrain?()
-            }
+
         case .secondaryClick:
             break
+
         case let .dragBegan(location, modifiers):
-            let target = hitTarget(
+            beginDrag(
                 at: location,
-                in: content
+                modifiers: modifiers,
+                content: content
             )
-            guard
-                canDrag(target),
-                let target
-            else { return }
 
-            let keepsSelection = selection.trainIDs.count > 1
-            if !keepsSelection {
-                select(target)
-            }
-            timeShiftDuringDrag = makeTimeShift(
-                from: target.cell?.stationTimeReference,
-                limitsToStation: modifiers.contains(.option)
-            )
-            spacingDuringDrag = StationSpacing(route: route)
         case let .dragChanged(translation, _):
-            let minutes = Int((translation.width / content.scale.horizontal).rounded())
-            if timeShiftDuringDrag?.minutes != minutes {
-                timeShiftDuringDrag?.minutes = minutes
-            }
+            continueDrag(
+                translation: translation,
+                content: content
+            )
+
         case let .dragEnded(translation, _):
-            guard var timeShift = timeShiftDuringDrag else { return }
+            endDrag(
+                translation: translation,
+                content: content
+            )
 
-            timeShift.minutes = Int((translation.width / content.scale.horizontal).rounded())
-            endDrag()
-            guard timeShift.minutes != 0 else { return }
-
-            actions?.shiftTimes(timeShift)
         case .dragCancelled:
-            endDrag()
+            resetDragState()
         }
     }
 
-    private func endDrag() {
+    private func handleClick(
+        at location: CanvasLocation,
+        modifiers: CanvasModifiers,
+        clickCount: Int,
+        content: DiagramCanvasContent
+    ) {
+        guard location.region == .body else { return }
+
+        let target = hitTarget(
+            at: location,
+            in: content
+        )
+        let isSingleClick = clickCount < 2
+        let togglesSelection = !modifiers.isDisjoint(with: [.command, .shift])
+        if isSingleClick, let target, togglesSelection {
+            selection.toggleTrain(target.trainID)
+        } else {
+            select(target)
+        }
+        let opensTrain = !isSingleClick && target != nil
+        if opensTrain {
+            onOpenTrain?()
+        }
+    }
+
+    private func beginDrag(
+        at location: CanvasLocation,
+        modifiers: CanvasModifiers,
+        content: DiagramCanvasContent
+    ) {
+        let target = hitTarget(
+            at: location,
+            in: content
+        )
+        guard
+            canDrag(target),
+            let target
+        else { return }
+
+        let keepsSelection = selection.trainIDs.count > 1
+        if !keepsSelection {
+            select(target)
+        }
+        timeShiftDuringDrag = makeTimeShift(
+            from: target.cell?.stationTimeReference,
+            limitsToStation: modifiers.contains(.option)
+        )
+        spacingDuringDrag = StationSpacing(route: route)
+    }
+
+    private func continueDrag(
+        translation: CGSize,
+        content: DiagramCanvasContent
+    ) {
+        let minutes = Int((translation.width / content.scale.horizontal).rounded())
+        if timeShiftDuringDrag?.minutes != minutes {
+            timeShiftDuringDrag?.minutes = minutes
+        }
+    }
+
+    private func endDrag(
+        translation: CGSize,
+        content: DiagramCanvasContent
+    ) {
+        guard var timeShift = timeShiftDuringDrag else { return }
+
+        timeShift.minutes = Int((translation.width / content.scale.horizontal).rounded())
+        resetDragState()
+        guard timeShift.minutes != 0 else { return }
+
+        actions?.shiftTimes(timeShift)
+    }
+
+    private func handleHover(
+        at location: CanvasLocation?,
+        content: DiagramCanvasContent
+    ) {
+        let target = location.flatMap { location in
+            hitTarget(
+                at: location,
+                in: content
+            )
+        }
+        if hoveredTarget != target {
+            hoveredTarget = target
+        }
+        let bodyPoint = location.flatMap { $0.region == .body ? $0.point : nil }
+        let cell = bodyPoint.flatMap { point in
+            content.nearestCell(
+                to: point,
+                ofTrains: selection.trainIDs
+            )
+        }
+        if hoveredCell != cell {
+            hoveredCell = cell
+        }
+    }
+
+    private func resetDragState() {
         timeShiftDuringDrag = nil
         spacingDuringDrag = nil
     }
@@ -289,7 +350,7 @@ struct DiagramView: View {
         selection.focus(cell)
     }
 
-    private func handle(_ keyPress: CanvasKeyPress) -> KeyPress.Result {
+    private func handleKeyPress(_ keyPress: CanvasKeyPress) -> KeyPress.Result {
         let minutes =
             switch keyPress.key {
             case .leftArrow: -1

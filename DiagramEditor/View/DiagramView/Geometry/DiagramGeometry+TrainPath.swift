@@ -1,93 +1,7 @@
 import CoreGraphics
 import DiagramCore
-import SwiftUI
-
-/// ダイアグラムに描く駅と列車の位置。拡大率を掛ける前の値を持つ。
-///
-/// x 座標は 0 時からの経過分、y 座標は起点駅からの距離 (最短の走行時間) を表す。
-struct DiagramGeometry: Sendable {
-    static let minutesPerDay: CGFloat = 1440
-    private static let secondsPerMinute: CGFloat = 60
-
-    let stations: [StationMark]
-    let trainPaths: [TrainPath]
-    let lineStyles: [LineStyle]
-
-    var totalDistance: CGFloat {
-        stations.last?.distance ?? 0
-    }
-
-    init(
-        stations: [Station],
-        trains: [Train],
-        trainTypes: [TrainType],
-        spacing: StationSpacing
-    ) {
-        let distances = spacing.minutesFromFirstStation.map { CGFloat($0) }
-        let distanceByStationID = Dictionary(
-            uniqueKeysWithValues: zip(stations.map(\.id), distances)
-        )
-        let typeIndexByID = Dictionary(
-            uniqueKeysWithValues: trainTypes.enumerated().map { ($1.id, $0) }
-        )
-
-        self.stations = zip(stations.indices, distances).map { index, distance in
-            let station = stations[index]
-            return .init(
-                id: station.id,
-                name: station.name,
-                isMajor: station.scale == .major,
-                distance: distance,
-                isLabelBelowLine: index > 0 && stations[index - 1].hasBoundaryLine
-            )
-        }
-        self.trainPaths = trains.map { train in
-            .init(
-                train: train,
-                orderedStations: Route.stations(stations, inOrderOf: train.direction),
-                distanceByStationID: distanceByStationID,
-                typeIndex: typeIndexByID[train.trainTypeID] ?? trainTypes.count
-            )
-        }
-        self.lineStyles = trainTypes.map { trainType in
-            .init(
-                color: Color(trainType.diagramLineColor),
-                dash: trainType.diagramLineStyle.dashPattern,
-                isBold: trainType.isDiagramLineBold
-            )
-        }
-    }
-
-    static func make(_ input: Input) async -> DiagramGeometry {
-        .init(
-            stations: input.route.stations,
-            trains: input.route.timetable(with: input.timetableID)?.allTrains ?? [],
-            trainTypes: input.route.trainTypes,
-            spacing: input.spacing ?? StationSpacing(route: input.route)
-        )
-    }
-
-    static func minute(of time: TrainTime) -> CGFloat {
-        CGFloat(time.secondsSinceMidnight) / secondsPerMinute
-    }
-}
 
 extension DiagramGeometry {
-    struct Input: Equatable, Sendable {
-        let route: Route
-        let timetableID: Timetable.ID
-        /// `nil` なら `route` から求める。
-        var spacing: StationSpacing?
-    }
-
-    struct StationMark: Sendable {
-        let id: Station.ID
-        let name: String
-        let isMajor: Bool
-        let distance: CGFloat
-        let isLabelBelowLine: Bool
-    }
-
     struct TrainPath: Sendable {
         let id: Train.ID
         let direction: TrainDirection
@@ -122,6 +36,10 @@ extension DiagramGeometry {
                 junctionFirstRowIDBySecondRowID: junctionFirstRowIDBySecondRowID
             )
             let tripNumber = train.suffixNumber.isEmpty ? "" : "\(train.suffixNumber)号"
+            let pointGroups = Self.pointGroups(
+                of: visitGroups,
+                joiningAt: junctionRowPairs
+            )
 
             id = train.id
             direction = train.direction
@@ -130,6 +48,34 @@ extension DiagramGeometry {
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
             visits = visitGroups.flatMap(\.self)
+            polylines = pointGroups.flatMap(Self.splitAtMidnight)
+            stopMarks =
+                Self.middleStopMarks(in: visitGroups) + junctionRowPairs.flatMap(\.stopMarks)
+        }
+
+        static func splitAtMidnight(_ points: [CGPoint]) -> [Polyline] {
+            guard var previousPoint = points.first else { return [] }
+
+            var polylines: [Polyline] = []
+            var currentPoints = [previousPoint]
+            for point in points.dropFirst() {
+                if point.x < previousPoint.x {
+                    currentPoints.append(.init(x: point.x + minutesPerDay, y: point.y))
+                    polylines.append(.init(points: currentPoints))
+                    currentPoints = [.init(x: previousPoint.x - minutesPerDay, y: previousPoint.y)]
+                }
+                currentPoints.append(point)
+                previousPoint = point
+            }
+            polylines.append(.init(points: currentPoints))
+
+            return polylines.filter { $0.points.count >= 2 }
+        }
+
+        private static func pointGroups(
+            of visitGroups: [[Visit]],
+            joiningAt junctionRowPairs: [JunctionRowPair]
+        ) -> [[CGPoint]] {
             var pointGroups = visitGroups.map { visitGroup in
                 visitGroup.flatMap { visit in
                     visit.minutes.map { CGPoint(x: $0, y: visit.distance) }
@@ -147,9 +93,11 @@ extension DiagramGeometry {
                     )
                 }
             }
-            polylines = pointGroups.flatMap(Self.splitAtMidnight)
-            let junctionStopMarks = junctionRowPairs.flatMap(\.stopMarks)
-            let middleStopMarks = visitGroups.flatMap { visitGroup in
+            return pointGroups
+        }
+
+        private static func middleStopMarks(in visitGroups: [[Visit]]) -> [CGPoint] {
+            visitGroups.flatMap { visitGroup in
                 visitGroup
                     .dropFirst()
                     .dropLast()
@@ -162,7 +110,6 @@ extension DiagramGeometry {
                         visit.minutes.first.map { CGPoint(x: $0, y: visit.distance) }
                     }
             }
-            stopMarks = middleStopMarks + junctionStopMarks
         }
 
         private static func junctionFirstRowIDBySecondRowID(
@@ -280,8 +227,8 @@ extension DiagramGeometry {
                     let distance = distanceByStationID[station.id]
                 else { continue }
 
-                let isSameJunction = junctionFirstRowIDBySecondRowID[station.id] != nil
-                if let previousDistance, !isSameJunction {
+                let isJunctionSecondRow = junctionFirstRowIDBySecondRowID[station.id] != nil
+                if let previousDistance, !isJunctionSecondRow {
                     traveledDistance += abs(distance - previousDistance)
                 }
                 previousDistance = distance
@@ -298,20 +245,12 @@ extension DiagramGeometry {
                 }
 
                 if let previousTimedStation {
-                    let crossesMidnight = firstMinute < previousTimedStation.minute
-                    let endMinute = crossesMidnight ? firstMinute + minutesPerDay : firstMinute
-                    let length = traveledDistance - previousTimedStation.traveledDistance
-                    for timelessStation in timelessStations {
-                        let progress =
-                            timelessStation.traveledDistance - previousTimedStation.traveledDistance
-                        let ratio = length > 0 ? progress / length : 0
-                        let minute =
-                            previousTimedStation.minute
-                            + (endMinute - previousTimedStation.minute) * ratio
-                        estimatedMinutes[timelessStation.id] = minute.truncatingRemainder(
-                            dividingBy: minutesPerDay
-                        )
-                    }
+                    let interpolatedMinutes = interpolatedMinutes(
+                        of: timelessStations,
+                        from: previousTimedStation,
+                        to: (firstMinute, traveledDistance)
+                    )
+                    estimatedMinutes.merge(interpolatedMinutes) { _, new in new }
                 }
                 timelessStations = []
                 previousTimedStation = (lastMinute, traveledDistance)
@@ -319,23 +258,24 @@ extension DiagramGeometry {
             return estimatedMinutes
         }
 
-        static func splitAtMidnight(_ points: [CGPoint]) -> [Polyline] {
-            guard var previousPoint = points.first else { return [] }
-
-            var polylines: [Polyline] = []
-            var currentPoints = [previousPoint]
-            for point in points.dropFirst() {
-                if point.x < previousPoint.x {
-                    currentPoints.append(.init(x: point.x + minutesPerDay, y: point.y))
-                    polylines.append(.init(points: currentPoints))
-                    currentPoints = [.init(x: previousPoint.x - minutesPerDay, y: previousPoint.y)]
-                }
-                currentPoints.append(point)
-                previousPoint = point
+        private static func interpolatedMinutes(
+            of timelessStations: [(id: Station.ID, traveledDistance: CGFloat)],
+            from start: (minute: CGFloat, traveledDistance: CGFloat),
+            to end: (minute: CGFloat, traveledDistance: CGFloat)
+        ) -> [Station.ID: CGFloat] {
+            let crossesMidnight = end.minute < start.minute
+            let endMinute = crossesMidnight ? end.minute + minutesPerDay : end.minute
+            let length = end.traveledDistance - start.traveledDistance
+            var minutes: [Station.ID: CGFloat] = [:]
+            for timelessStation in timelessStations {
+                let progress = timelessStation.traveledDistance - start.traveledDistance
+                let ratio = length > 0 ? progress / length : 0
+                let minute = start.minute + (endMinute - start.minute) * ratio
+                minutes[timelessStation.id] = minute.truncatingRemainder(
+                    dividingBy: minutesPerDay
+                )
             }
-            polylines.append(.init(points: currentPoints))
-
-            return polylines.filter { $0.points.count >= 2 }
+            return minutes
         }
 
         /// 経由なしの区間を挟んで並ぶ、同じ分岐駅の 2 つの行。
@@ -458,11 +398,5 @@ extension DiagramGeometry {
                 height: maxPoint.y - minPoint.y
             )
         }
-    }
-
-    struct LineStyle: Sendable {
-        let color: Color
-        let dash: [CGFloat]
-        let isBold: Bool
     }
 }

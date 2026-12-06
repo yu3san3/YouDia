@@ -36,8 +36,8 @@ final class DiagramDocument {
     }
 
     /// 変更が無い場合は、Undo に積まない。
-    func edit(
-        _ actionName: LocalizedStringResource,
+    func editRoute(
+        actionName: LocalizedStringResource,
         undoManager: UndoManager?,
         _ body: (inout Route) throws -> Void
     ) rethrows {

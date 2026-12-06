@@ -187,6 +187,48 @@ struct FrozenHeaderLayoutTests {
         }
     }
 
+    struct AutoscrollDeltaTests {
+        @Test(
+            "ポインタが本体の端に近づいた場合、その軸だけを端の向きへ 1 歩動かす量になる。自動スクロールしない軸と本体の中ほどでは 0 になる",
+            arguments: [
+                (
+                    Axis.Set([.horizontal, .vertical]), CGPoint(x: 200, y: 200),
+                    CGVector(dx: 0, dy: 0)
+                ),
+                (
+                    Axis.Set([.horizontal, .vertical]), CGPoint(x: 105, y: 295),
+                    CGVector(dx: -12, dy: 12)
+                ),
+                (
+                    Axis.Set([.horizontal, .vertical]), CGPoint(x: 50, y: 200),
+                    CGVector(dx: -12, dy: 0)
+                ),
+                (Axis.Set.horizontal, CGPoint(x: 295, y: 295), CGVector(dx: 12, dy: 0)),
+            ]
+        )
+        func autoscrollDelta(
+            axes: Axis.Set,
+            pointerLocation: CGPoint,
+            expected: CGVector
+        ) {
+            let layout = FrozenHeaderLayout(
+                viewSize: .init(width: 300, height: 300),
+                content: FrozenHeaderCanvasContentMock(bodySize: .init(width: 2000, height: 2000))
+            )
+
+            let delta = layout.autoscrollDelta(
+                for: .init(
+                    axes: axes,
+                    edgeWidth: 10
+                ),
+                pointerLocation: pointerLocation,
+                step: 12
+            )
+
+            #expect(delta == expected)
+        }
+    }
+
     struct ScrollContentSizeTests {
         @Test("横にループする内容の場合、スクロール幅が見出しと周の数ぶんの本体の幅の和になる")
         func scrollContentWidthOnLoop() {

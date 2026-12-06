@@ -16,34 +16,34 @@ struct DiagramTrainDrawer {
         static let labelOffset = CGPoint(x: 4, y: -6)
         static let emphasizedLabelOffset = CGPoint(x: 4, y: -8)
         static let labelOutlineWidth: CGFloat = 2.5
-        static let hitTolerance: CGFloat = 5
-        static let stationHitTolerance: CGFloat = 6
         /// 1 分あたりの横幅がこれより狭いと、丸印と列車名が重なって読めず、描く時間も長くなるため描かない。
         static let minimumHorizontalScaleForDetails: CGFloat = 4
     }
 
-    private let geometry: DiagramGeometry
-    private let coordinates: DiagramCoordinates
-    private let shownDirections: Set<TrainDirection>
+    static let maximumLineWidth = max(
+        Const.emphasizedLineWidth,
+        Const.lineWidth * Const.boldLineWidthScale
+    )
+
+    private let trainPlacement: DiagramTrainPlacement
+    private let lineStyles: [DiagramGeometry.LineStyle]
     private let emphasizedTrainIDs: Set<Train.ID>
     private let labelVisibility: TrainLabelVisibility
     private let labelRenderer: CanvasTextRenderer
     private let emphasizedLabelRenderer: CanvasTextRenderer
-    /// 0 時をまたぐ丸印と列車名を、隣の日の周にも描くための横のずらし幅。
-    ///
-    /// 線は `DiagramGeometry` が分単位で隣の日の分を作るが、丸印と列車名は大きさが点単位で、拡大率によって 0 時をまたぐかが変わるため、描くときにずらす。
-    private let dayShifts: [CGFloat]
+
+    private var coordinates: DiagramCoordinates { trainPlacement.coordinates }
+
+    private var dayShifts: [CGFloat] { trainPlacement.dayShifts }
 
     init(
-        geometry: DiagramGeometry,
-        coordinates: DiagramCoordinates,
-        shownDirections: Set<TrainDirection>,
+        trainPlacement: DiagramTrainPlacement,
+        lineStyles: [DiagramGeometry.LineStyle],
         emphasizedTrainIDs: Set<Train.ID>,
         labelVisibility: TrainLabelVisibility
     ) {
-        self.geometry = geometry
-        self.coordinates = coordinates
-        self.shownDirections = shownDirections
+        self.trainPlacement = trainPlacement
+        self.lineStyles = lineStyles
         self.emphasizedTrainIDs = emphasizedTrainIDs
         self.labelVisibility = labelVisibility
         self.labelRenderer = .init(fontSize: Const.labelFontSize)
@@ -51,7 +51,6 @@ struct DiagramTrainDrawer {
             fontSize: Const.emphasizedLabelFontSize,
             fontType: .emphasizedSystem
         )
-        self.dayShifts = [-coordinates.dayWidth, 0, coordinates.dayWidth]
     }
 
     func draw(
@@ -61,29 +60,15 @@ struct DiagramTrainDrawer {
         environment: EnvironmentValues
     ) {
         let background = FrozenHeaderCanvas.backgroundColor.resolve(in: environment)
-        let styles = geometry.lineStyles.map { style in
-            ResolvedLineStyle(
-                color: style.color
-                    .resolve(in: environment)
-                    .lightened(
-                        toContrastRatio: Const.minimumContrastRatio,
-                        against: background
-                    )
-                    .cgColor,
-                dash: style.dash,
-                lineWidthScale: style.isBold ? Const.boldLineWidthScale : 1
-            )
-        }
-        let unknownTypeStyle = ResolvedLineStyle(
-            color: Color.primary.resolve(in: environment).cgColor,
-            dash: [],
-            lineWidthScale: 1
+        let style = lineStyleResolver(
+            background: background,
+            environment: environment
         )
-        let style = { (trainPath: DiagramGeometry.TrainPath) in
-            styles.indices.contains(trainPath.typeIndex)
-                ? styles[trainPath.typeIndex] : unknownTypeStyle
-        }
-        let trains = visibleTrains(in: visibleRect).map { trainPath, polylines in
+        let visibleTrains = trainPlacement.visibleTrains(
+            in: visibleRect,
+            margin: Self.maximumLineWidth
+        )
+        let trains = visibleTrains.map { trainPath, polylines in
             DrawnTrain(
                 trainPath: trainPath,
                 polylines: polylines,
@@ -108,11 +93,10 @@ struct DiagramTrainDrawer {
             backgroundColor: backgroundColor,
             context: context
         )
-        let shownTrainPaths = geometry.trainPaths.filter { shownDirections.contains($0.direction) }
         let isScaleLargeEnoughForLabels =
             coordinates.scale.horizontal >= Const.minimumHorizontalScaleForDetails
         let showsLabels = isScaleLargeEnoughForLabels && labelVisibility == .allTrains
-        for trainPath in shownTrainPaths
+        for trainPath in trainPlacement.trainPaths
         where showsLabels && !emphasizedTrainIDs.contains(trainPath.id) {
             drawLabel(
                 of: trainPath,
@@ -135,7 +119,7 @@ struct DiagramTrainDrawer {
             backgroundColor: backgroundColor,
             context: context
         )
-        for trainPath in shownTrainPaths where emphasizedTrainIDs.contains(trainPath.id) {
+        for trainPath in trainPlacement.trainPaths(of: emphasizedTrainIDs) {
             drawLabelAtVisibleEntry(
                 of: trainPath,
                 color: style(trainPath).color,
@@ -146,148 +130,32 @@ struct DiagramTrainDrawer {
         }
     }
 
-    /// 線から `Const.hitTolerance` 以内にある列車のうち、最も近いものを返す。
-    func trainID(at point: CGPoint) -> Train.ID? {
-        let searchRect = CGRect(origin: point, size: .zero)
-            .insetBy(dx: -Const.hitTolerance, dy: -Const.hitTolerance)
-        let candidates = visibleTrains(in: searchRect).compactMap { trainPath, polylines in
-            let distances = polylines.flatMap { polyline in
-                let points = polyline.points.map(coordinates.point)
-                return zip(points, points.dropFirst()).map { start, end in
-                    Self.distance(from: point, toSegmentFrom: start, to: end)
-                }
-            }
-            return distances.min().map { (id: trainPath.id, distance: $0) }
-        }
-
-        return
-            candidates
-            .filter { $0.distance <= Const.hitTolerance }
-            .min { $0.distance < $1.distance }?
-            .id
-    }
-
-    func hitTarget(
-        at point: CGPoint,
-        preferring preferredTrainIDs: Set<Train.ID>
-    ) -> DiagramHitTarget? {
-        let preferredCellDistance = nearestCellDistance(
-            to: point,
-            among: shownTrainPaths(of: preferredTrainIDs)
-        )
-        let preferredCell = preferredCellDistance.flatMap { cellDistance in
-            cellDistance.distance <= Const.stationHitTolerance ? cellDistance.cell : nil
-        }
-        if let preferredCell {
-            return .cell(preferredCell)
-        }
-
-        let trainID = trainID(at: point)
-        let trainPath = geometry.trainPaths.first { $0.id == trainID }
-        guard
-            let trainID,
-            let trainPath
-        else { return nil }
-
-        let lineCellDistance = nearestCellDistance(
-            to: point,
-            among: [trainPath]
-        )
-        guard
-            let lineCellDistance,
-            lineCellDistance.distance <= Const.stationHitTolerance
-        else { return .line(trainID) }
-
-        return .cell(lineCellDistance.cell)
-    }
-
-    /// 表示する向きの列車だけから探す。
-    func point(of cell: TimetableCell) -> CGPoint? {
-        let trainPath = shownTrainPaths(of: [cell.trainID]).first
-        let visit = trainPath?.visits.first { $0.stationID == cell.stationID }
-        let time = visit?.selectableTimes.first { $0.kind == cell.kind }
-        guard
-            let visit,
-            let time
-        else { return nil }
-
-        return coordinates.point(
-            .init(
-                x: time.minute,
-                y: visit.distance
-            )
-        )
-    }
-
-    /// 表示する向きの列車だけから探す。
-    func nearestCell(
-        to point: CGPoint,
-        ofTrains trainIDs: Set<Train.ID>
-    ) -> TimetableCell? {
-        nearestCellDistance(
-            to: point,
-            among: shownTrainPaths(of: trainIDs)
-        )?.cell
-    }
-
-    private func shownTrainPaths(of trainIDs: Set<Train.ID>) -> [DiagramGeometry.TrainPath] {
-        geometry.trainPaths.filter { trainPath in
-            trainIDs.contains(trainPath.id) && shownDirections.contains(trainPath.direction)
-        }
-    }
-
-    private func nearestCellDistance(
-        to point: CGPoint,
-        among trainPaths: [DiagramGeometry.TrainPath]
-    ) -> (cell: TimetableCell, distance: CGFloat)? {
-        let cellDistances = trainPaths.flatMap { trainPath in
-            trainPath.visits.flatMap { visit in
-                visit.selectableTimes.flatMap { time in
-                    let stationPoint = coordinates.point(
-                        .init(
-                            x: time.minute,
-                            y: visit.distance
-                        )
+    private func lineStyleResolver(
+        background: Color.Resolved,
+        environment: EnvironmentValues
+    ) -> (DiagramGeometry.TrainPath) -> ResolvedLineStyle {
+        let styles = lineStyles.map { style in
+            ResolvedLineStyle(
+                color: style.color
+                    .resolve(in: environment)
+                    .lightened(
+                        toContrastRatio: Const.minimumContrastRatio,
+                        against: background
                     )
-                    return dayShifts.map { shift in
-                        (
-                            cell: TimetableCell(
-                                trainID: trainPath.id,
-                                stationID: visit.stationID,
-                                kind: time.kind
-                            ),
-                            distance: hypot(
-                                stationPoint.x + shift - point.x,
-                                stationPoint.y - point.y
-                            )
-                        )
-                    }
-                }
-            }
+                    .cgColor,
+                dash: style.dash,
+                lineWidthScale: style.isBold ? Const.boldLineWidthScale : 1
+            )
         }
-        return cellDistances.min { $0.distance < $1.distance }
-    }
-
-    /// 表示する向きの列車と、そのうち `rect` にかかる折れ線
-    private func visibleTrains(in rect: CGRect) -> [(
-        DiagramGeometry.TrainPath, [DiagramGeometry.Polyline]
-    )] {
-        geometry.trainPaths
-            .filter { shownDirections.contains($0.direction) }
-            .compactMap { trainPath in
-                let maxLineWidth = max(
-                    Const.emphasizedLineWidth,
-                    Const.lineWidth * Const.boldLineWidthScale
-                )
-                let polylines = trainPath.polylines.filter { polyline in
-                    coordinates.rect(polyline.bounds)
-                        .insetBy(dx: -maxLineWidth, dy: -maxLineWidth)
-                        .intersects(rect)
-                }
-                guard !polylines.isEmpty else { return nil }
-
-                return (trainPath, polylines)
-            }
+        let unknownTypeStyle = ResolvedLineStyle(
+            color: Color.primary.resolve(in: environment).cgColor,
+            dash: [],
+            lineWidthScale: 1
+        )
+        return { trainPath in
+            styles.indices.contains(trainPath.typeIndex)
+                ? styles[trainPath.typeIndex] : unknownTypeStyle
+        }
     }
 
     /// 描く回数を減らすため、同じ長さの横線は種別ごとにまとめて描く。
@@ -298,7 +166,7 @@ struct DiagramTrainDrawer {
     ) {
         let dwells = trains.flatMap { train in
             train.polylines.flatMap { polyline in
-                let points = polyline.points.map(coordinates.point)
+                let points = polyline.points.map(coordinates.point(fromGeometry:))
                 return zip(points, points.dropFirst())
                     .filter { start, end in start.y == end.y && start.x < end.x }
                     .map { start, end in Dwell(start: start, end: end, train: train) }
@@ -344,7 +212,7 @@ struct DiagramTrainDrawer {
         for train in trains {
             let path = CGMutablePath()
             for polyline in train.polylines {
-                let points = polyline.points.map(coordinates.point)
+                let points = polyline.points.map(coordinates.point(fromGeometry:))
                 var penPoint: CGPoint?
                 for (start, end) in zip(points, points.dropFirst()) where start.y != end.y {
                     if penPoint != start {
@@ -381,7 +249,7 @@ struct DiagramTrainDrawer {
         for train in trains {
             let path = CGMutablePath()
             for polyline in train.polylines {
-                path.addLines(between: polyline.points.map(coordinates.point))
+                path.addLines(between: polyline.points.map(coordinates.point(fromGeometry:)))
             }
 
             context.setLineWidth(lineWidth)
@@ -415,7 +283,9 @@ struct DiagramTrainDrawer {
             guard let style = trainsOfType.first?.style else { continue }
 
             let path = CGMutablePath()
-            for center in trainsOfType.flatMap(\.trainPath.stopMarks).map(coordinates.point) {
+            for center in trainsOfType.flatMap(\.trainPath.stopMarks).map(
+                coordinates.point(fromGeometry:))
+            {
                 let rect = CGRect(
                     x: center.x - Const.stopMarkRadius,
                     y: center.y - Const.stopMarkRadius,
@@ -456,7 +326,7 @@ struct DiagramTrainDrawer {
         else { return }
 
         let maxLabelReach = CGFloat(label.count + 1) * Const.labelFontSize
-        let roughLabelBounds = coordinates.rect(firstPolyline.bounds)
+        let roughLabelBounds = coordinates.rect(fromGeometry: firstPolyline.bounds)
             .insetBy(dx: -maxLabelReach, dy: -maxLabelReach)
         let isRoughlyVisible = dayShifts.contains { shift in
             roughLabelBounds
@@ -468,7 +338,7 @@ struct DiagramTrainDrawer {
         }
         guard isRoughlyVisible else { return }
 
-        let scaledPoints = firstPolyline.points.map(coordinates.point)
+        let scaledPoints = firstPolyline.points.map(coordinates.point(fromGeometry:))
         let firstRun = zip(scaledPoints, scaledPoints.dropFirst()).first { $0.y != $1.y }
         guard let (start, end) = firstRun else { return }
 
@@ -522,7 +392,7 @@ struct DiagramTrainDrawer {
         let runs = dayShifts.flatMap { shift in
             trainPath.polylines.flatMap { polyline in
                 let points = polyline.points.map { point in
-                    let scaledPoint = coordinates.point(point)
+                    let scaledPoint = coordinates.point(fromGeometry: point)
                     return CGPoint(
                         x: scaledPoint.x + shift,
                         y: scaledPoint.y
@@ -606,25 +476,6 @@ struct DiagramTrainDrawer {
             y: start.y + delta.dy * entry
         )
     }
-
-    private static func distance(
-        from point: CGPoint,
-        toSegmentFrom start: CGPoint,
-        to end: CGPoint
-    ) -> CGFloat {
-        let segment = CGVector(dx: end.x - start.x, dy: end.y - start.y)
-        let lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy
-        let progress =
-            lengthSquared > 0
-            ? ((point.x - start.x) * segment.dx + (point.y - start.y) * segment.dy) / lengthSquared
-            : 0
-        let clampedProgress = min(max(progress, 0), 1)
-        let nearest = CGPoint(
-            x: start.x + segment.dx * clampedProgress,
-            y: start.y + segment.dy * clampedProgress
-        )
-        return hypot(point.x - nearest.x, point.y - nearest.y)
-    }
 }
 
 private struct ResolvedLineStyle {
@@ -651,23 +502,4 @@ private struct DrawnTrain {
 enum TrainLabelVisibility {
     case allTrains
     case emphasizedTrainsOnly
-}
-
-enum DiagramHitTarget: Equatable {
-    case line(Train.ID)
-    case cell(TimetableCell)
-
-    var trainID: Train.ID {
-        switch self {
-        case let .line(trainID): trainID
-        case let .cell(cell): cell.trainID
-        }
-    }
-
-    var cell: TimetableCell? {
-        switch self {
-        case .line: nil
-        case let .cell(cell): cell
-        }
-    }
 }

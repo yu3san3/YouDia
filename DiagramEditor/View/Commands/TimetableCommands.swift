@@ -108,7 +108,7 @@ struct TimetableCommands: Commands {
             .disabled(!canEditCell)
 
             Button("DeleteStationTime") {
-                actions?.deleteStationTime()
+                actions?.removeStationTime()
             }
             .disabled(!canEditCell)
 

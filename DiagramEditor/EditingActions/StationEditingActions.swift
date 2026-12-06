@@ -25,8 +25,8 @@ struct StationEditingActions {
         let lastIndex = stations.lastIndex { stationIDs.contains($0.id) }
         let index = lastIndex.map { $0 + 1 } ?? stations.count
         let station = Station(name: String(localized: "NewStation"))
-        document.edit(
-            "AddStation",
+        document.editRoute(
+            actionName: "AddStation",
             undoManager: undoManager
         ) { route in
             route.insertStation(
@@ -38,8 +38,8 @@ struct StationEditingActions {
     }
 
     func removeStations(_ stationIDs: Set<Station.ID>) {
-        document.edit(
-            "DeleteStation",
+        document.editRoute(
+            actionName: "DeleteStation",
             undoManager: undoManager
         ) { route in
             route.removeStations(stationIDs)
@@ -51,8 +51,8 @@ struct StationEditingActions {
         _ stationIDs: Set<Station.ID>,
         by offset: Int
     ) {
-        document.edit(
-            "MoveStation",
+        document.editRoute(
+            actionName: "MoveStation",
             undoManager: undoManager
         ) { route in
             route.moveStations(
@@ -65,8 +65,8 @@ struct StationEditingActions {
     func moveTimesToShownKind(at stationIDs: Set<Station.ID>) {
         // 駅の追加を取り消すと、消えた駅が選択に残る。今ある駅に絞るため、駅が見つからずに失敗することはない。
         let existingStationIDs = stationIDs.filter { document.route.station(with: $0) != nil }
-        try? document.edit(
-            "NormalizeStationTimes",
+        try? document.editRoute(
+            actionName: "NormalizeStationTimes",
             undoManager: undoManager
         ) { route in
             for stationID in existingStationIDs {
@@ -76,8 +76,8 @@ struct StationEditingActions {
     }
 
     func reverseStations() {
-        document.edit(
-            "ReverseStations",
+        document.editRoute(
+            actionName: "ReverseStations",
             undoManager: undoManager
         ) { route in
             route.reverseStations()
