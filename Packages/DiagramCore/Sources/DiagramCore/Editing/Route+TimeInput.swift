@@ -1,7 +1,7 @@
 import Foundation
 
 extension Route {
-    /// 空文字列なら、その時刻を消す。
+    /// 空文字列なら、その時刻を消す。経由なしの駅に時刻を入れると、停車にする。
     ///
     /// 入っていた時刻を変えると、その列車のあとの時刻も同じだけずらす。着時刻を変えたときは、同じ駅の発時刻もずらす。
     ///
@@ -24,10 +24,6 @@ extension Route {
                 return
             }
 
-            guard
-                train.handling(at: stationID) != .notGoThrough
-            else { throw RouteEditingError.invalidTimeInput(text) }
-
             let previousTime = Self.previousTime(
                 of: train,
                 before: stationID,
@@ -39,6 +35,9 @@ extension Route {
                 previousTime: previousTime
             )
             let oldTime = train.stationTimes[stationID]?.time(of: kind)
+            if train.handling(at: stationID) == .notGoThrough {
+                train.setHandling(.stop, at: stationID)
+            }
             train.setTime(
                 time,
                 of: kind,
@@ -51,23 +50,13 @@ extension Route {
                 secondsSinceMidnight: oldTime.secondsSinceMidnight - oldTime.second
             )
             let offset = time.elapsed(since: displayedOldTime)
-            let isArrivalChanged = kind == .arrival
-            let departureTimeAtStation =
-                isArrivalChanged ? train.stationTimes[stationID]?.departure : nil
-            if let departureTimeAtStation {
-                train.setTime(
-                    departureTimeAtStation.adding(offset),
-                    of: .departure,
-                    at: stationID
-                )
-            }
-
-            let laterStationIDs = route.stationIDs(inOrderOf: train.direction)
-                .drop { $0 != stationID }
-                .dropFirst()
             train.shiftTimes(
                 by: offset,
-                at: laterStationIDs
+                after: .init(
+                    stationID: stationID,
+                    kind: kind
+                ),
+                orderedStationIDs: route.stationIDs(inOrderOf: train.direction)
             )
         }
     }

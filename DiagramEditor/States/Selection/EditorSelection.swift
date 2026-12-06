@@ -172,6 +172,13 @@ struct TimetableCell: Hashable, Sendable {
     let trainID: Train.ID
     let stationID: Station.ID
     let kind: StationTime.TimeKind
+
+    var stationTimeReference: StationTimeReference {
+        .init(
+            stationID: stationID,
+            kind: kind
+        )
+    }
 }
 
 struct TimetableCellRange: Hashable, Sendable {

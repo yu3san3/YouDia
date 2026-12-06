@@ -38,11 +38,11 @@ struct RouteStationTimeShiftingTests {
         "駅時刻を削除した場合、以降の駅時刻が列車の進む向きと逆に 1 駅ずつずれ、終着駅は空欄になる",
         arguments: TrainDirection.allCases
     )
-    func deleteStationTime(direction: TrainDirection) throws {
+    func removeStationTime(direction: TrainDirection) throws {
         var fixture = RouteFixture.make(trains: [.init(direction: direction, times: Self.specs)])
         let orderedStationIDs = fixture.orderedStationIDs(of: direction)
 
-        try fixture.route.deleteStationTime(
+        try fixture.route.removeStationTime(
             ofTrain: fixture.trainID,
             in: fixture.timetableID,
             at: orderedStationIDs[1]

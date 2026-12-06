@@ -12,14 +12,14 @@ struct DiagramCoordinates {
         Self.verticalPadding + distance * scale.vertical
     }
 
-    func point(_ point: CGPoint) -> CGPoint {
+    func point(fromGeometry point: CGPoint) -> CGPoint {
         .init(
             x: point.x * scale.horizontal,
             y: y(ofDistance: point.y)
         )
     }
 
-    func rect(_ rect: CGRect) -> CGRect {
+    func rect(fromGeometry rect: CGRect) -> CGRect {
         .init(
             x: rect.minX * scale.horizontal,
             y: y(ofDistance: rect.minY),

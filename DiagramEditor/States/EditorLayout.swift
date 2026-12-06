@@ -6,6 +6,8 @@ enum EditorLayout: String, CaseIterable, Hashable {
     case splitVertically
     case splitHorizontally
 
+    static let defaultSplit = EditorLayout.splitHorizontally
+
     var title: LocalizedStringKey {
         switch self {
         case .timetable: "TimetableOnly"

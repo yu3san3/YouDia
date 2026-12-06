@@ -14,7 +14,10 @@ struct DiagramDocumentTests {
         let originalRoute = document.route
 
         undoManager.beginUndoGrouping()
-        document.edit("EditRouteName", undoManager: undoManager) { $0.name = "新線" }
+        document.editRoute(
+            actionName: "EditRouteName",
+            undoManager: undoManager
+        ) { $0.name = "新線" }
         undoManager.endUndoGrouping()
         let editedRoute = document.route
 
@@ -34,7 +37,10 @@ struct DiagramDocumentTests {
         let undoManager = UndoManager()
         let originalRoute = document.route
 
-        try? document.edit("EditRouteName", undoManager: undoManager) { route in
+        try? document.editRoute(
+            actionName: "EditRouteName",
+            undoManager: undoManager
+        ) { route in
             route.name = "新線"
             throw RouteEditingError.trainNotFound
         }

@@ -39,7 +39,7 @@ struct SidebarView: View {
                         isRenaming: renamingTimetableID == timetable.id,
                         onRename: { newName in
                             renamingTimetableID = nil
-                            rename(timetable.id, to: newName)
+                            renameTimetable(timetable.id, to: newName)
                         }
                     )
                     .tag(SidebarSelection.timetable(timetable.id))
@@ -50,13 +50,13 @@ struct SidebarView: View {
                             }
 
                             Button("DuplicateDia") {
-                                duplicate(timetable)
+                                duplicateTimetable(timetable)
                             }
 
                             Divider()
 
                             Button("DeleteDia", role: .destructive) {
-                                remove(timetable.id)
+                                removeTimetable(timetable.id)
                             }
                             .disabled(route.timetables.count <= 1)
                         }
@@ -82,7 +82,10 @@ struct SidebarView: View {
 
     private func appendTimetable() {
         var newTimetableID: Timetable.ID?
-        document.edit("AddDia", undoManager: undoManager) { route in
+        document.editRoute(
+            actionName: "AddDia",
+            undoManager: undoManager
+        ) { route in
             newTimetableID = route.appendTimetable(named: String(localized: "NewDia"))
         }
         if let newTimetableID {
@@ -91,9 +94,12 @@ struct SidebarView: View {
         }
     }
 
-    private func duplicate(_ timetable: Timetable) {
+    private func duplicateTimetable(_ timetable: Timetable) {
         var newTimetableID: Timetable.ID?
-        try? document.edit("DuplicateDia", undoManager: undoManager) { route in
+        try? document.editRoute(
+            actionName: "DuplicateDia",
+            undoManager: undoManager
+        ) { route in
             newTimetableID = try route.duplicateTimetable(
                 timetable.id,
                 named: String(localized: "CopyOf \(timetable.name)")
@@ -104,9 +110,12 @@ struct SidebarView: View {
         }
     }
 
-    private func remove(_ timetableID: Timetable.ID) {
+    private func removeTimetable(_ timetableID: Timetable.ID) {
         do {
-            try document.edit("DeleteDia", undoManager: undoManager) { route in
+            try document.editRoute(
+                actionName: "DeleteDia",
+                undoManager: undoManager
+            ) { route in
                 try route.removeTimetable(timetableID)
             }
         } catch {
@@ -117,11 +126,14 @@ struct SidebarView: View {
         }
     }
 
-    private func rename(
+    private func renameTimetable(
         _ timetableID: Timetable.ID,
         to name: String
     ) {
-        try? document.edit("RenameDia", undoManager: undoManager) { route in
+        try? document.editRoute(
+            actionName: "RenameDia",
+            undoManager: undoManager
+        ) { route in
             try route.renameTimetable(timetableID, to: name)
         }
     }

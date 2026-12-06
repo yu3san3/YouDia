@@ -142,7 +142,7 @@ extension Route {
         )
     }
 
-    public mutating func deleteStationTime(
+    public mutating func removeStationTime(
         ofTrain trainID: Train.ID,
         in timetableID: Timetable.ID,
         at stationID: Station.ID

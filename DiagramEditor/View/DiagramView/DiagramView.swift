@@ -16,12 +16,13 @@ struct DiagramView: View {
     let selection: EditorSelection
     let scrollPosition: CanvasScrollPosition
     let actions: TimetableEditingActions?
+    @Binding var timeShiftDuringDrag: TrainTimeShift?
     var onOpenTrain: (() -> Void)?
 
     @Environment(\.isDocumentEditable) private var isDocumentEditable
 
     @State private var geometry: DiagramGeometry?
-    @State private var drag: DiagramDrag?
+    @State private var spacingDuringDrag: StationSpacing?
     @State private var hoveredTarget: DiagramHitTarget?
     @State private var hoveredCell: TimetableCell?
     @State private var revealRequest: CanvasRevealRequest?
@@ -29,28 +30,16 @@ struct DiagramView: View {
     @State private var needsReveal = false
 
     private var geometryInput: DiagramGeometry.Input {
-        guard let drag else {
-            return .init(
-                route: route,
-                timetableID: timetableID
-            )
-        }
-
-        var previewRoute = route
-        try? drag.apply(
-            to: &previewRoute,
-            timetableID: timetableID
-        )
-        return .init(
-            route: previewRoute,
+        .init(
+            route: route,
             timetableID: timetableID,
-            spacing: drag.spacing
+            spacing: spacingDuringDrag
         )
     }
 
     private var shownHoveredCell: TimetableCell? {
         guard
-            drag == nil,
+            timeShiftDuringDrag == nil,
             let hoveredCell,
             selection.trainIDs.contains(hoveredCell.trainID)
         else { return nil }
@@ -58,8 +47,26 @@ struct DiagramView: View {
         return hoveredCell
     }
 
+    /// ドラッグを終えたときに時刻をずらす列車が消えていないよう、ドラッグ中は使えなくする。
+    private var pasteboardActions: CanvasPasteboardActions? {
+        let isDragging = timeShiftDuringDrag != nil
+        guard
+            let actions,
+            !isDragging
+        else { return nil }
+
+        return .init(
+            canCopy: actions.hasSelectedTrains,
+            canCut: actions.hasSelectedTrains,
+            canPaste: actions.canPasteTrains,
+            copy: actions.copyTrainsInBothDirections,
+            cut: actions.cutTrainsInBothDirections,
+            paste: actions.pasteTrains
+        )
+    }
+
     private var cursor: CanvasCursor {
-        if drag != nil {
+        if timeShiftDuringDrag != nil {
             return .closedHand
         }
         return canDrag(hoveredTarget) ? .openHand : .arrow
@@ -81,38 +88,24 @@ struct DiagramView: View {
                         )
                     },
                     onPointerEvent: { event in
-                        handle(
+                        handlePointerEvent(
                             event,
                             content: content
                         )
                     },
                     onHover: { location in
-                        let target = location.flatMap { location in
-                            hitTarget(
-                                at: location,
-                                in: content
-                            )
-                        }
-                        if hoveredTarget != target {
-                            hoveredTarget = target
-                        }
-                        let bodyPoint = location.flatMap { $0.region == .body ? $0.point : nil }
-                        let cell = bodyPoint.flatMap { point in
-                            content.nearestCell(
-                                to: point,
-                                ofTrains: selection.trainIDs
-                            )
-                        }
-                        if hoveredCell != cell {
-                            hoveredCell = cell
-                        }
+                        handleHover(
+                            at: location,
+                            content: content
+                        )
                     },
-                    onKeyPress: handle,
+                    onKeyPress: handleKeyPress,
                     onFocusChange: { isFocused in
                         diagramViewState.isKeyboardFocused = isFocused
                     },
                     cursor: cursor,
-                    revealRequest: revealRequest
+                    revealRequest: revealRequest,
+                    pasteboardActions: pasteboardActions
                 )
             } else {
                 ProgressView()
@@ -129,6 +122,7 @@ struct DiagramView: View {
         }
         .onDisappear {
             diagramViewState.isKeyboardFocused = false
+            resetDragState()
         }
         .onChange(of: selection.focusedCell) {
             let isFocusedOnCanvas = selection.focusedCell == cellFocusedOnCanvas
@@ -141,7 +135,7 @@ struct DiagramView: View {
 
     private func makeContent(geometry: DiagramGeometry) -> DiagramCanvasContent {
         let emphasizedTrainIDs = selection.trainIDs.union(
-            [hoveredTarget?.trainID, drag?.trainID].compactMap { $0 }
+            [hoveredTarget?.trainID].compactMap { $0 }
         )
         return .init(
             geometry: geometry,
@@ -155,7 +149,7 @@ struct DiagramView: View {
     }
 
     private func revealFocusedCell() {
-        guard drag == nil else { return }
+        guard timeShiftDuringDrag == nil else { return }
 
         let rect = geometry.flatMap { geometry in
             selection.focusedCell.flatMap { cell in
@@ -177,67 +171,147 @@ struct DiagramView: View {
         )
     }
 
-    private func handle(
+    private func handlePointerEvent(
         _ event: CanvasPointerEvent,
         content: DiagramCanvasContent
     ) {
         switch event {
         case let .click(location, modifiers, clickCount):
-            guard location.region == .body else { return }
-
-            let target = hitTarget(
+            handleClick(
                 at: location,
-                in: content
+                modifiers: modifiers,
+                clickCount: clickCount,
+                content: content
             )
-            let isSingleClick = clickCount < 2
-            let togglesSelection = !modifiers.isDisjoint(with: [.command, .shift])
-            if isSingleClick, let target, togglesSelection {
-                selection.toggleTrain(target.trainID)
-            } else {
-                select(target)
-            }
-            let opensTrain = !isSingleClick && target != nil
-            if opensTrain {
-                onOpenTrain?()
-            }
+
         case .secondaryClick:
             break
+
         case let .dragBegan(location, modifiers):
-            let target = hitTarget(
+            beginDrag(
+                at: location,
+                modifiers: modifiers,
+                content: content
+            )
+
+        case let .dragChanged(translation, _):
+            continueDrag(
+                translation: translation,
+                content: content
+            )
+
+        case let .dragEnded(translation, _):
+            endDrag(
+                translation: translation,
+                content: content
+            )
+
+        case .dragCancelled:
+            resetDragState()
+        }
+    }
+
+    private func handleClick(
+        at location: CanvasLocation,
+        modifiers: CanvasModifiers,
+        clickCount: Int,
+        content: DiagramCanvasContent
+    ) {
+        guard location.region == .body else { return }
+
+        let target = hitTarget(
+            at: location,
+            in: content
+        )
+        let isSingleClick = clickCount < 2
+        let togglesSelection = !modifiers.isDisjoint(with: [.command, .shift])
+        if isSingleClick, let target, togglesSelection {
+            selection.toggleTrain(target.trainID)
+        } else {
+            select(target)
+        }
+        let opensTrain = !isSingleClick && target != nil
+        if opensTrain {
+            onOpenTrain?()
+        }
+    }
+
+    private func beginDrag(
+        at location: CanvasLocation,
+        modifiers: CanvasModifiers,
+        content: DiagramCanvasContent
+    ) {
+        let target = hitTarget(
+            at: location,
+            in: content
+        )
+        guard
+            canDrag(target),
+            let target
+        else { return }
+
+        let keepsSelection = selection.trainIDs.count > 1
+        if !keepsSelection {
+            select(target)
+        }
+        timeShiftDuringDrag = makeTimeShift(
+            from: target.cell?.stationTimeReference,
+            limitsToStation: modifiers.contains(.option)
+        )
+        spacingDuringDrag = StationSpacing(route: route)
+    }
+
+    private func continueDrag(
+        translation: CGSize,
+        content: DiagramCanvasContent
+    ) {
+        let minutes = Int((translation.width / content.scale.horizontal).rounded())
+        if timeShiftDuringDrag?.minutes != minutes {
+            timeShiftDuringDrag?.minutes = minutes
+        }
+    }
+
+    private func endDrag(
+        translation: CGSize,
+        content: DiagramCanvasContent
+    ) {
+        guard var timeShift = timeShiftDuringDrag else { return }
+
+        timeShift.minutes = Int((translation.width / content.scale.horizontal).rounded())
+        resetDragState()
+        guard timeShift.minutes != 0 else { return }
+
+        actions?.shiftTimes(timeShift)
+    }
+
+    private func handleHover(
+        at location: CanvasLocation?,
+        content: DiagramCanvasContent
+    ) {
+        let target = location.flatMap { location in
+            hitTarget(
                 at: location,
                 in: content
             )
-            guard
-                canDrag(target),
-                let target
-            else { return }
-
-            select(target)
-            drag = .init(
-                target: target,
-                movesOnlyStation: modifiers.contains(.option),
-                spacing: StationSpacing(route: route)
-            )
-        case let .dragChanged(translation, _):
-            let minutes = Int((translation.width / content.scale.horizontal).rounded())
-            if drag?.minutes != minutes {
-                drag?.minutes = minutes
-            }
-        case let .dragEnded(translation, _):
-            guard var drag else { return }
-
-            drag.minutes = Int((translation.width / content.scale.horizontal).rounded())
-            self.drag = nil
-            guard drag.minutes != 0 else { return }
-
-            actions?.shiftTimes(
-                ofTrain: drag.trainID,
-                by: drag.minutes,
-                scope: drag.scope
-            )
-        case .dragCancelled:
-            drag = nil
         }
+        if hoveredTarget != target {
+            hoveredTarget = target
+        }
+        let bodyPoint = location.flatMap { $0.region == .body ? $0.point : nil }
+        let cell = bodyPoint.flatMap { point in
+            content.nearestCell(
+                to: point,
+                ofTrains: selection.trainIDs
+            )
+        }
+        if hoveredCell != cell {
+            hoveredCell = cell
+        }
+    }
+
+    private func resetDragState() {
+        timeShiftDuringDrag = nil
+        spacingDuringDrag = nil
     }
 
     private func hitTarget(
@@ -276,7 +350,7 @@ struct DiagramView: View {
         selection.focus(cell)
     }
 
-    private func handle(_ keyPress: CanvasKeyPress) -> KeyPress.Result {
+    private func handleKeyPress(_ keyPress: CanvasKeyPress) -> KeyPress.Result {
         let minutes =
             switch keyPress.key {
             case .leftArrow: -1
@@ -287,50 +361,46 @@ struct DiagramView: View {
         guard
             minutes != 0,
             hasNoOtherModifiers,
-            drag == nil,
-            let actions,
-            actions.hasSelectedTrains
+            timeShiftDuringDrag == nil,
+            let actions
         else { return .ignored }
 
-        let movesOnlyStation = keyPress.modifiers.contains(.option)
-        if actions.hasFocusedCell {
-            let scope: FocusedTimeShiftScope =
-                movesOnlyStation ? .focusedStationOnly : .focusedStationAndLater
-            actions.shiftTimes(
-                by: minutes,
-                scope: scope
-            )
-            return .handled
-        }
-        guard !movesOnlyStation else { return .ignored }
+        let reference = selection.focusedCell?.stationTimeReference
+        let limitsToStation = keyPress.modifiers.contains(.option)
+        let hasStationToLimit = reference != nil || !limitsToStation
+        var timeShift = makeTimeShift(
+            from: reference,
+            limitsToStation: limitsToStation
+        )
+        timeShift.minutes = minutes
+        let hasTrainsToShift = !timeShift.trainIDs.isEmpty
+        guard
+            hasStationToLimit,
+            hasTrainsToShift
+        else { return .ignored }
 
-        actions.shiftWholeTrainTimes(by: minutes)
+        actions.shiftTimes(timeShift)
         return .handled
     }
-}
 
-private struct DiagramDrag: Equatable {
-    let target: DiagramHitTarget
-    let movesOnlyStation: Bool
-    let spacing: StationSpacing
-    var minutes = 0
-
-    var trainID: Train.ID { target.trainID }
-
-    var scope: TimeShiftScope {
-        guard let stationID = target.cell?.stationID else { return .wholeTrain }
-
-        return movesOnlyStation ? .stationOnly(stationID) : .stationAndLater(stationID)
-    }
-
-    func apply(
-        to route: inout Route,
-        timetableID: Timetable.ID
-    ) throws {
-        try route.shiftTimes(
-            ofTrain: target.trainID,
-            in: timetableID,
-            by: minutes,
+    private func makeTimeShift(
+        from reference: StationTimeReference?,
+        limitsToStation: Bool
+    ) -> TrainTimeShift {
+        let scope: TimeShiftScope =
+            switch (reference, limitsToStation) {
+            case (nil, _): .wholeTrain
+            case let (reference?, true): .timeAndLaterInStation(reference)
+            case let (reference?, false): .timeAndLater(reference)
+            }
+        let trains = route.timetable(with: timetableID)?.allTrains ?? []
+        let shownSelectedTrainIDs = trains.filter { train in
+            selection.trainIDs.contains(train.id)
+                && diagramViewState.shownDirections.contains(train.direction)
+        }
+        .map(\.id)
+        return .init(
+            trainIDs: Set(shownSelectedTrainIDs),
             scope: scope
         )
     }
@@ -344,6 +414,7 @@ private struct DiagramDrag: Equatable {
         diagramViewState: .init(),
         selection: .init(),
         scrollPosition: .init(),
-        actions: nil
+        actions: nil,
+        timeShiftDuringDrag: .constant(nil)
     )
 }

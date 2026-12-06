@@ -1,5 +1,5 @@
 //
-//  TopWindowView.swift
+//  TopView.swift
 //  DiagramEditor
 //
 //  Created by 丹羽雄一朗 on 2022/12/03.
@@ -17,14 +17,15 @@ struct TopView: View {
     @AppStorage(AppStorageKey.pasteShiftMinutes) private var pasteShiftMinutes = 0
 
     @State private var sidebarSelection: SidebarSelection?
-    @State private var layout = EditorLayout.splitVertically
+    @State private var layout = EditorLayout.defaultSplit
     @State private var timetableDirection = TrainDirection.down
     @State private var diagramViewState = DiagramViewState()
     @State private var editorSelection = EditorSelection()
     @State private var isInspectorPresented = false
-    @State private var isRemarkFocusRequested = false
+    @State private var focusRequestedInspectorField: FocusableInspectorField?
     @State private var isStationTimeCopyPresented = false
     @State private var editingError: (any Error)?
+    @State private var timeShiftDuringDrag: TrainTimeShift?
 
     private var isDiagramShown: Bool {
         selectedTimetableID != nil && layout.showsDiagram
@@ -38,13 +39,6 @@ struct TopView: View {
         guard case let .timetable(timetableID) = sidebarSelection else { return nil }
 
         return document.route.timetable(with: timetableID)?.id
-    }
-
-    private var selectedTrains: [Train] {
-        guard let selectedTimetableID else { return [] }
-
-        let trains = document.route.timetable(with: selectedTimetableID)?.allTrains ?? []
-        return trains.filter { editorSelection.trainIDs.contains($0.id) }
     }
 
     private var printingActions: PrintingActions? {
@@ -83,6 +77,9 @@ struct TopView: View {
     }
 
     var body: some View {
+        // 読む箇所ごとにずれを適用し直さないよう、1 回だけ求める。
+        let displayedRoute = makeDisplayedRoute()
+
         NavigationSplitView {
             SidebarView(
                 route: document.route,
@@ -91,7 +88,7 @@ struct TopView: View {
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
             DetailView(
-                route: document.route,
+                route: displayedRoute,
                 sidebarSelection: sidebarSelection,
                 selectedTimetableID: selectedTimetableID,
                 layout: layout,
@@ -99,21 +96,23 @@ struct TopView: View {
                 diagramViewState: diagramViewState,
                 editorSelection: editorSelection,
                 actions: timetableEditingActions,
+                timeShiftDuringDrag: $timeShiftDuringDrag,
                 onOpenTrain: showTimetable,
-                onOpenSelectionInspector: {
+                onOpenSelectionInspector: { field in
                     isInspectorPresented = true
-                },
-                onEditTrainRemark: {
-                    isInspectorPresented = true
-                    isRemarkFocusRequested = true
+                    focusRequestedInspectorField = field
                 }
             )
             .inspector(isPresented: $isInspectorPresented) {
+                let editTarget = isDocumentEditable ? makeEditTarget(route: displayedRoute) : nil
+
                 SelectionInspectorView(
-                    trains: selectedTrains,
-                    trainTypes: document.route.trainTypes,
+                    trains: selectedTrains(in: displayedRoute),
+                    trainTypes: displayedRoute.trainTypes,
+                    handlingSummary: editTarget?.makeHandlingSummary(),
+                    stationTimeFieldGroup: editTarget?.makeStationTimeFieldGroup(),
                     actions: timetableEditingActions,
-                    isRemarkFocusRequested: $isRemarkFocusRequested
+                    focusRequestedField: $focusRequestedInspectorField
                 )
                 .inspectorColumnWidth(min: 240, ideal: 280)
             }
@@ -145,11 +144,7 @@ struct TopView: View {
             showTimetableOfSelectedTrains()
         }
         .onChange(of: timetableDirection) {
-            guard layout == .timetable else { return }
-
-            let timetable = selectedTimetableID.flatMap(document.route.timetable(with:))
-            let trainIDs = Set((timetable?.trains(for: timetableDirection) ?? []).map(\.id))
-            editorSelection.selectTrains(editorSelection.trainIDs.intersection(trainIDs))
+            deselectTrainsOutsideShownDirection()
         }
         .focusedSceneValue(\.timetableEditingActions, timetableEditingActions)
         .focusedSceneValue(\.printingActions, printingActions)
@@ -184,8 +179,7 @@ struct TopView: View {
             editorSelection.selectTrains([])
         }
         .onChange(of: document.route) {
-            let existingTrainIDs = Set(document.route.timetables.flatMap(\.allTrains).map(\.id))
-            editorSelection.removeMissingTrains(keeping: existingTrainIDs)
+            deselectRemovedTrains()
         }
         .onAppear {
             if sidebarSelection == nil {
@@ -194,14 +188,42 @@ struct TopView: View {
         }
     }
 
+    private func selectedTrains(in route: Route) -> [Train] {
+        guard let selectedTimetableID else { return [] }
+
+        let trains = route.timetable(with: selectedTimetableID)?.allTrains ?? []
+        return trains.filter { editorSelection.trainIDs.contains($0.id) }
+    }
+
+    private func makeDisplayedRoute() -> Route {
+        let shiftedRoute = selectedTimetableID.flatMap { timetableID in
+            try? timeShiftDuringDrag?.applied(
+                to: document.route,
+                in: timetableID
+            )
+        }
+        return shiftedRoute ?? document.route
+    }
+
+    private func makeEditTarget(route: Route) -> TimetableEditTarget? {
+        selectedTimetableID.map { timetableID in
+            .init(
+                route: route,
+                timetableID: timetableID,
+                direction: timetableDirection,
+                selection: editorSelection
+            )
+        }
+    }
+
     private func showTimetable() {
         if layout == .diagram {
-            layout = .splitVertically
+            layout = .defaultSplit
         }
     }
 
     private func showTimetableOfSelectedTrains() {
-        let directions = Set(selectedTrains.map(\.direction))
+        let directions = Set(selectedTrains(in: document.route).map(\.direction))
         let isSingleDirection = directions.count == 1
         let selectedDirection = directions.first
         guard
@@ -213,6 +235,19 @@ struct TopView: View {
         timetableDirection = selectedDirection
     }
 
+    private func deselectTrainsOutsideShownDirection() {
+        guard layout == .timetable else { return }
+
+        let timetable = selectedTimetableID.flatMap(document.route.timetable(with:))
+        let trainIDs = Set((timetable?.trains(for: timetableDirection) ?? []).map(\.id))
+        editorSelection.selectTrains(editorSelection.trainIDs.intersection(trainIDs))
+    }
+
+    private func deselectRemovedTrains() {
+        let existingTrainIDs = Set(document.route.timetables.flatMap(\.allTrains).map(\.id))
+        editorSelection.removeMissingTrains(keeping: existingTrainIDs)
+    }
+
     private struct DetailView: View {
         let route: Route
         let sidebarSelection: SidebarSelection?
@@ -222,9 +257,9 @@ struct TopView: View {
         let diagramViewState: DiagramViewState
         let editorSelection: EditorSelection
         let actions: TimetableEditingActions?
+        @Binding var timeShiftDuringDrag: TrainTimeShift?
         let onOpenTrain: () -> Void
-        let onOpenSelectionInspector: () -> Void
-        let onEditTrainRemark: () -> Void
+        let onOpenSelectionInspector: (FocusableInspectorField?) -> Void
 
         var body: some View {
             switch sidebarSelection {
@@ -244,9 +279,9 @@ struct TopView: View {
                         diagramViewState: diagramViewState,
                         selection: editorSelection,
                         actions: actions,
+                        timeShiftDuringDrag: $timeShiftDuringDrag,
                         onOpenTrain: onOpenTrain,
-                        onOpenSelectionInspector: onOpenSelectionInspector,
-                        onEditTrainRemark: onEditTrainRemark
+                        onOpenSelectionInspector: onOpenSelectionInspector
                     )
                 } else {
                     NoSelectionView()
@@ -264,89 +299,6 @@ struct TopView: View {
                 systemImage: "sidebar.left",
                 description: Text("NoItemsSelectedSubMessage")
             )
-        }
-    }
-
-    private struct TimetableToolbar: ToolbarContent {
-        @Binding var layout: EditorLayout
-        @Binding var timetableDirection: TrainDirection
-
-        let diagramViewState: DiagramViewState
-
-        var body: some ToolbarContent {
-            ToolbarItem {
-                Picker("Layout", selection: $layout) {
-                    ForEach(EditorLayout.allCases, id: \.self) { option in
-                        Label(option.title, systemImage: option.systemImage)
-                            .help(option.title)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            if layout.showsTimetable {
-                ToolbarItem {
-                    Picker("Direction", selection: $timetableDirection) {
-                        Text("Down")
-                            .help("DownTimetable")
-                            .tag(TrainDirection.down)
-
-                        Text("Up")
-                            .help("UpTimetable")
-                            .tag(TrainDirection.up)
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-
-            if layout.showsDiagram {
-                ToolbarItemGroup {
-                    @Bindable var diagramViewState = diagramViewState
-
-                    Toggle(isOn: $diagramViewState.showsDownTrains) {
-                        Label("ShowDownTrains", systemImage: "arrow.down.right")
-                    }
-                    .help("ShowDownTrains")
-
-                    Toggle(isOn: $diagramViewState.showsUpTrains) {
-                        Label("ShowUpTrains", systemImage: "arrow.up.right")
-                    }
-                    .help("ShowUpTrains")
-                }
-
-                #if os(iOS)
-                    // iOS にはメニューバーがないため、拡大・縮小をツールバーに残す。
-                    ToolbarItemGroup {
-                        Button(action: diagramViewState.zoomInHorizontally) {
-                            Label(
-                                "IncreaseWidth",
-                                systemImage: "arrow.left.and.line.vertical.and.arrow.right"
-                            )
-                        }
-
-                        Button(action: diagramViewState.zoomOutHorizontally) {
-                            Label(
-                                "DecreaseWidth",
-                                systemImage: "arrow.right.and.line.vertical.and.arrow.left"
-                            )
-                        }
-
-                        Button(action: diagramViewState.zoomInVertically) {
-                            Label(
-                                "IncreaseHeight",
-                                systemImage: "arrow.up.and.line.horizontal.and.arrow.down"
-                            )
-                        }
-
-                        Button(action: diagramViewState.zoomOutVertically) {
-                            Label(
-                                "DecreaseHeight",
-                                systemImage: "arrow.down.and.line.horizontal.and.arrow.up"
-                            )
-                        }
-                    }
-                #endif
-            }
         }
     }
 }

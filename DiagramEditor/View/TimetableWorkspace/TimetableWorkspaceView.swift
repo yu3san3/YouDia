@@ -16,9 +16,9 @@ struct TimetableWorkspaceView: View {
     let diagramViewState: DiagramViewState
     let selection: EditorSelection
     let actions: TimetableEditingActions?
+    @Binding var timeShiftDuringDrag: TrainTimeShift?
     var onOpenTrain: (() -> Void)?
-    var onOpenSelectionInspector: (() -> Void)?
-    var onEditTrainRemark: (() -> Void)?
+    var onOpenSelectionInspector: ((FocusableInspectorField?) -> Void)?
 
     @State private var timetableFraction: CGFloat = 0.5
     @State private var timetableScrollPosition = CanvasScrollPosition()
@@ -74,8 +74,7 @@ struct TimetableWorkspaceView: View {
                         selection: selection,
                         actions: actions,
                         scrollPosition: timetableScrollPosition,
-                        onOpenSelectionInspector: onOpenSelectionInspector,
-                        onEditTrainRemark: onEditTrainRemark
+                        onOpenSelectionInspector: onOpenSelectionInspector
                     )
                     .frame(
                         width: splitsHorizontally ? timetableLength : nil,
@@ -102,6 +101,7 @@ struct TimetableWorkspaceView: View {
                         selection: selection,
                         actions: actions,
                         scrollPosition: diagramScrollPosition,
+                        timeShiftDuringDrag: $timeShiftDuringDrag,
                         onOpenTrain: onOpenTrain
                     )
                 }
@@ -118,8 +118,7 @@ struct TimetableWorkspaceView: View {
         let selection: EditorSelection
         let actions: TimetableEditingActions?
         let scrollPosition: CanvasScrollPosition
-        var onOpenSelectionInspector: (() -> Void)?
-        var onEditTrainRemark: (() -> Void)?
+        var onOpenSelectionInspector: ((FocusableInspectorField?) -> Void)?
 
         var body: some View {
             TimeTableView(
@@ -129,8 +128,7 @@ struct TimetableWorkspaceView: View {
                 selection: selection,
                 actions: actions,
                 scrollPosition: scrollPosition,
-                onOpenSelectionInspector: onOpenSelectionInspector,
-                onEditTrainRemark: onEditTrainRemark
+                onOpenSelectionInspector: onOpenSelectionInspector
             )
             .frame(minWidth: Const.minPaneWidth, minHeight: Const.minPaneHeight)
         }
@@ -144,6 +142,7 @@ struct TimetableWorkspaceView: View {
         let selection: EditorSelection
         let actions: TimetableEditingActions?
         let scrollPosition: CanvasScrollPosition
+        @Binding var timeShiftDuringDrag: TrainTimeShift?
         var onOpenTrain: (() -> Void)?
 
         var body: some View {
@@ -155,6 +154,7 @@ struct TimetableWorkspaceView: View {
                 selection: selection,
                 scrollPosition: scrollPosition,
                 actions: actions,
+                timeShiftDuringDrag: $timeShiftDuringDrag,
                 onOpenTrain: onOpenTrain
             )
             .frame(minWidth: Const.minPaneWidth, minHeight: Const.minPaneHeight)
@@ -213,6 +213,7 @@ struct TimetableWorkspaceView: View {
         direction: .down,
         diagramViewState: .init(),
         selection: .init(),
-        actions: nil
+        actions: nil,
+        timeShiftDuringDrag: .constant(nil)
     )
 }

@@ -35,25 +35,25 @@ struct TimetableCommands: Commands {
             Divider()
 
             Button("ShiftLaterTimesForward") {
-                actions?.shiftTimes(by: 1, scope: .focusedStationAndLater)
+                actions?.shiftTimes(by: 1, scope: .focusedTimeAndLater)
             }
             .keyboardShortcut("]", modifiers: .command)
             .disabled(!canEditCell)
 
             Button("ShiftLaterTimesBackward") {
-                actions?.shiftTimes(by: -1, scope: .focusedStationAndLater)
+                actions?.shiftTimes(by: -1, scope: .focusedTimeAndLater)
             }
             .keyboardShortcut("[", modifiers: .command)
             .disabled(!canEditCell)
 
             Button("ShiftStationTimeForward") {
-                actions?.shiftTimes(by: 1, scope: .focusedStationOnly)
+                actions?.shiftTimes(by: 1, scope: .focusedTimeAndLaterInStation)
             }
             .keyboardShortcut("]", modifiers: [.command, .option])
             .disabled(!canEditCell)
 
             Button("ShiftStationTimeBackward") {
-                actions?.shiftTimes(by: -1, scope: .focusedStationOnly)
+                actions?.shiftTimes(by: -1, scope: .focusedTimeAndLaterInStation)
             }
             .keyboardShortcut("[", modifiers: [.command, .option])
             .disabled(!canEditCell)
@@ -68,7 +68,7 @@ struct TimetableCommands: Commands {
             Button(StationHandling.pass.title) {
                 actions?.setHandling(.pass)
             }
-            .keyboardShortcut("-", modifiers: .control)
+            .keyboardShortcut("-", modifiers: .command)
             .disabled(!canEditCell || !canUseTextEditingKeys)
 
             Button("TogglePassAndStop") {
@@ -80,7 +80,7 @@ struct TimetableCommands: Commands {
             Button(StationHandling.notGoThrough.title) {
                 actions?.setHandling(.notGoThrough)
             }
-            .keyboardShortcut("-", modifiers: [.control, .shift])
+            .keyboardShortcut("-", modifiers: [.command, .shift])
             .disabled(!canEditCell || !canUseTextEditingKeys)
 
             Button(StationHandling.notOperated.title) {
@@ -108,7 +108,7 @@ struct TimetableCommands: Commands {
             .disabled(!canEditCell)
 
             Button("DeleteStationTime") {
-                actions?.deleteStationTime()
+                actions?.removeStationTime()
             }
             .disabled(!canEditCell)
 

@@ -130,6 +130,16 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
+    /// `y` は列見出しの y 座標
+    func trainHeaderRow(atY y: CGFloat) -> TrainHeaderRow? {
+        switch y {
+        case 0..<Const.rowHeight: .number
+        case Const.rowHeight..<(Const.rowHeight * 2): .trainType
+        case (Const.rowHeight * 2)..<columnHeaderHeight: .name
+        default: nil
+        }
+    }
+
     func trainID(inRemarkAt point: CGPoint) -> Train.ID? {
         guard (remarkY..<bodySize.height).contains(point.y) else { return nil }
 
@@ -369,39 +379,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         for (stationRow, stationRect) in zip(grid.stationRows, stationRowRects()) {
             guard stationRect.intersects(visibleRect) else { continue }
 
-            let textRect = stationRect.insetBy(dx: Const.textPadding, dy: 0)
-            let labelRects = stationRow.timeKinds.indices.map { index in
-                CGRect(
-                    x: textRect.minX,
-                    y: stationRect.minY + CGFloat(index) * Const.rowHeight,
-                    width: textRect.width,
-                    height: Const.rowHeight
-                )
-            }
-            let labelWidth = textRenderer.maxWidth(of: stationRow.timeKinds.map(\.label))
-            let nameRect = CGRect(
-                x: textRect.minX,
-                y: textRect.minY,
-                width: max(0, textRect.width - labelWidth - Const.textPadding),
-                height: textRect.height
-            )
-
-            textRenderer.draw(
-                stationRow.name,
-                in: nameRect,
-                alignment: .leading,
-                color: textColor,
+            drawStationRow(
+                stationRow,
+                in: stationRect,
+                textColor: textColor,
+                labelColor: labelColor,
                 context: context
             )
-            for (timeKind, labelRect) in zip(stationRow.timeKinds, labelRects) {
-                textRenderer.draw(
-                    timeKind.label,
-                    in: labelRect,
-                    alignment: .trailing,
-                    color: labelColor,
-                    context: context
-                )
-            }
             stationRects.append(stationRect)
         }
 
@@ -434,23 +418,95 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         )
     }
 
+    private func drawStationRow(
+        _ stationRow: TimetableGrid.StationRow,
+        in stationRect: CGRect,
+        textColor: CGColor,
+        labelColor: CGColor,
+        context: CGContext
+    ) {
+        let textRect = stationRect.insetBy(dx: Const.textPadding, dy: 0)
+        let labelRects = stationRow.timeKinds.indices.map { index in
+            CGRect(
+                x: textRect.minX,
+                y: stationRect.minY + CGFloat(index) * Const.rowHeight,
+                width: textRect.width,
+                height: Const.rowHeight
+            )
+        }
+        let labelWidth = textRenderer.maxWidth(of: stationRow.timeKinds.map(\.label))
+        let nameRect = CGRect(
+            x: textRect.minX,
+            y: textRect.minY,
+            width: max(0, textRect.width - labelWidth - Const.textPadding),
+            height: textRect.height
+        )
+
+        textRenderer.draw(
+            stationRow.name,
+            in: nameRect,
+            alignment: .leading,
+            color: textColor,
+            context: context
+        )
+        for (timeKind, labelRect) in zip(stationRow.timeKinds, labelRects) {
+            textRenderer.draw(
+                timeKind.label,
+                in: labelRect,
+                alignment: .trailing,
+                color: labelColor,
+                context: context
+            )
+        }
+    }
+
     private func drawTimes(
         in visibleRect: CGRect,
         context: CGContext,
         environment: EnvironmentValues
     ) {
         let columnIndices = visibleColumnIndices(in: visibleRect)
-        let rowIndices = UniformSpacing(spacing: Const.rowHeight).indices(
-            in: visibleRect.minY...visibleRect.maxY,
-            through: grid.timeRows.count - 1
-        )
-
         let selectedCellRangeRect = selectedCellRange.flatMap { range in
             rect(of: range.anchorCell).flatMap { anchorRect in
                 rect(of: range.focusedCell).map(anchorRect.union)
             }
         }
         let focusedRect = focusedCell.flatMap(rect)
+
+        fillSelection(
+            selectedCellRangeRect: selectedCellRangeRect,
+            focusedRect: focusedRect,
+            columnIndices: columnIndices,
+            context: context,
+            environment: environment
+        )
+        drawTimeCells(
+            in: visibleRect,
+            columnIndices: columnIndices,
+            context: context,
+            environment: environment
+        )
+        strokeBoundaryLines(
+            from: visibleRect.minX,
+            to: min(visibleRect.maxX, bodySize.width),
+            environment: environment,
+            context: context
+        )
+        strokeSelectionBorders(
+            selectedCellRangeRect: selectedCellRangeRect,
+            focusedRect: focusedRect,
+            context: context,
+            environment: environment
+        )
+    }
+
+    private func fillSelection(
+        selectedCellRangeRect: CGRect?,
+        focusedRect: CGRect?,
+        columnIndices: [Int],
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
         if let selectedCellRangeRect {
             context.setFillColor(Const.selectedCellRangeColor.resolve(in: environment).cgColor)
             context.fill(selectedCellRangeRect)
@@ -474,6 +530,18 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             context.setFillColor(backgroundColor.cgColor)
             context.fill(focusedRect)
         }
+    }
+
+    private func drawTimeCells(
+        in visibleRect: CGRect,
+        columnIndices: [Int],
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
+        let rowIndices = UniformSpacing(spacing: Const.rowHeight).indices(
+            in: visibleRect.minY...visibleRect.maxY,
+            through: grid.timeRows.count - 1
+        )
 
         var borderRects: [CGRect] = []
         for columnIndex in columnIndices {
@@ -521,13 +589,14 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
             environment: environment,
             context: context
         )
-        strokeBoundaryLines(
-            from: visibleRect.minX,
-            to: min(visibleRect.maxX, bodySize.width),
-            environment: environment,
-            context: context
-        )
+    }
 
+    private func strokeSelectionBorders(
+        selectedCellRangeRect: CGRect?,
+        focusedRect: CGRect?,
+        context: CGContext,
+        environment: EnvironmentValues
+    ) {
         context.setStrokeColor(Const.selectionBorderColor.resolve(in: environment).cgColor)
         let hasMultipleSelectedCells =
             selectedCellRange.map { range in range.anchorCell != range.focusedCell } ?? false
@@ -625,5 +694,13 @@ struct TimetableCanvasContent: FrozenHeaderCanvasContent {
         context.setLineWidth(Const.borderWidth)
         context.addRects(rects.map { $0.insetBy(dx: inset, dy: inset) })
         context.strokePath()
+    }
+}
+
+extension TimetableCanvasContent {
+    enum TrainHeaderRow {
+        case number
+        case trainType
+        case name
     }
 }

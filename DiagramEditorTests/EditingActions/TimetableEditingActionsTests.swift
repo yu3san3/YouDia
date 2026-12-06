@@ -11,8 +11,8 @@ struct TimetableEditingActionsTests {
     private let clipboard = TimetableClipboard()
 
     init() {
-        document.edit(
-            "",
+        document.editRoute(
+            actionName: "",
             undoManager: nil
         ) { $0 = .sample }
     }
@@ -21,32 +21,30 @@ struct TimetableEditingActionsTests {
 
     private var downTrains: [Train] { timetable.downTrains }
 
+    private var upTrains: [Train] { timetable.upTrains }
+
     private var stations: [Station] { document.route.stations }
 
-    @Test("セルを範囲で選んだ場合、集計と変更の対象が範囲にある駅と列車になる")
-    func handlingOfCellRange() throws {
+    @Test("セルを範囲で選んだ場合、駅扱いの変更の対象が範囲にある駅と列車になる")
+    func handlingOfCellRange() {
         let actions = makeTimetableEditingActions()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 1,
                 kind: .arrival
             ))
         selection.extendCellRange(
-            to: cell(
+            to: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 1,
                 kind: .departure
             ),
-            in: cellOrder
+            in: document.route.firstDownTimetableCellOrder
         )
 
-        let summary = try #require(actions.handlingSummary)
         actions.setHandling(.pass)
 
-        #expect(summary.stationNames == ["山王"])
-        #expect(summary.coverage(of: .pass) == .someTargets)
-        #expect(summary.coverage(of: .stop) == .someTargets)
         let handlingsInRange = downTrains.map { $0.handling(at: stations[1].id) }
         let handlingsOutOfRange = downTrains.map { $0.handling(at: stations[0].id) }
         #expect(handlingsInRange == [.pass, .pass])
@@ -57,29 +55,29 @@ struct TimetableEditingActionsTests {
     func keepsSelectionInCellRange() {
         let actions = makeTimetableEditingActions()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 0,
                 kind: .departure
             ))
         selection.extendCellRange(
-            to: cell(
+            to: document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 1,
                 kind: .arrival
             ),
-            in: cellOrder
+            in: document.route.firstDownTimetableCellOrder
         )
 
         let keepsOnCellInRange = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 1,
                 kind: .departure
             )
         )
         let keepsOnCellOfOtherTrain = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 0,
                 kind: .departure
@@ -96,14 +94,14 @@ struct TimetableEditingActionsTests {
         selection.selectTrains([downTrains[0].id])
 
         let keepsOnSelectedTrain = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 2,
                 kind: .arrival
             )
         )
         let keepsOnOtherTrain = actions.keepsSelection(
-            onSecondaryClickAt: cell(
+            onSecondaryClickAt: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 2,
                 kind: .arrival
@@ -114,47 +112,23 @@ struct TimetableEditingActionsTests {
         #expect(!keepsOnOtherTrain)
     }
 
-    @Test("1 駅 × 1 列車を選んだ場合だけ、その駅の時刻の欄ができる")
-    func stationTimeFieldGroup() throws {
-        let actions = makeTimetableEditingActions()
-        selection.focus(
-            cell(
-                trainIndex: 1,
-                stationIndex: 1,
-                kind: .arrival
-            ))
-
-        let fieldGroup = try #require(actions.stationTimeFieldGroup)
-        selection.extendCellRange(
-            to: cell(
-                trainIndex: 0,
-                stationIndex: 1,
-                kind: .arrival
-            ),
-            in: cellOrder
-        )
-
-        #expect(fieldGroup.fields.map(\.text) == ["1013", "1013"])
-        #expect(actions.stationTimeFieldGroup == nil)
-    }
-
     @Test("範囲を選んで時刻を消した場合、範囲の時刻だけが消える")
     func clearTimesInRange() {
         let departureOutOfRange = downTrains[1].stationTimes[stations[1].id]?.departure
         let actions = makeTimetableEditingActions()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 0,
                 kind: .departure
             ))
         selection.extendCellRange(
-            to: cell(
+            to: document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 1,
                 kind: .arrival
             ),
-            in: cellOrder
+            in: document.route.firstDownTimetableCellOrder
         )
 
         actions.clearSelectedTimes()
@@ -170,7 +144,7 @@ struct TimetableEditingActionsTests {
         let actions = makeTimetableEditingActions()
         let sourceDeparture = downTrains[1].stationTimes[stations[0].id]?.departure
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 1,
                 stationIndex: 0,
                 kind: .departure
@@ -178,7 +152,7 @@ struct TimetableEditingActionsTests {
 
         actions.copy()
         selection.focus(
-            cell(
+            document.route.cellInFirstDownTimetable(
                 trainIndex: 0,
                 stationIndex: 0,
                 kind: .departure
@@ -204,6 +178,66 @@ struct TimetableEditingActionsTests {
         #expect(selection.trainIDs == [downTrains[1].id])
     }
 
+    @Test("ダイヤグラムで点にフォーカスして列車をコピーし貼り付けた場合、時刻ではなく列車が選んだ列車の直後に入る")
+    func copyAndPasteTrainsWhileCellFocused() {
+        let actions = makeTimetableEditingActions()
+        selection.focus(
+            document.route.cellInFirstDownTimetable(
+                trainIndex: 0,
+                stationIndex: 0,
+                kind: .departure
+            ))
+
+        actions.copyTrainsInBothDirections()
+        actions.pasteTrains()
+
+        let numbers = downTrains.map(\.number)
+        #expect(numbers == ["307", "307", "1093"])
+    }
+
+    @Test("上りと下りの列車をコピーして貼り付けた場合、それぞれ元の向きで同じ向きの選んだ列車の直後に入り、貼り付けた列車が選ばれる")
+    func copyAndPasteTrainsInBothDirections() {
+        let actions = makeTimetableEditingActions()
+        selection.selectTrains([downTrains[0].id, upTrains[0].id])
+
+        actions.copyTrainsInBothDirections()
+        actions.pasteTrains()
+
+        let downNumbers = downTrains.map(\.number)
+        let upNumbers = upTrains.map(\.number)
+        let pastedTrainIDs: Set<Train.ID> = [downTrains[1].id, upTrains[1].id]
+        #expect(downNumbers == ["307", "307", "1093"])
+        #expect(upNumbers == ["100", "100"])
+        #expect(selection.trainIDs == pastedTrainIDs)
+    }
+
+    @Test("時刻をコピーした場合、ダイヤグラムで列車を貼り付けられない")
+    func cannotPasteTrainsAfterCopyingTimes() {
+        let actions = makeTimetableEditingActions()
+        selection.focus(
+            document.route.cellInFirstDownTimetable(
+                trainIndex: 0,
+                stationIndex: 0,
+                kind: .departure
+            ))
+
+        actions.copy()
+
+        #expect(!actions.canPasteTrains)
+    }
+
+    @Test("上りと下りの列車を切り取った場合、両方の向きから列車が消える")
+    func cutTrainsInBothDirections() {
+        let actions = makeTimetableEditingActions()
+        selection.selectTrains([downTrains[0].id, upTrains[0].id])
+
+        actions.cutTrainsInBothDirections()
+
+        let downNumbers = downTrains.map(\.number)
+        #expect(downNumbers == ["1093"])
+        #expect(upTrains.isEmpty)
+    }
+
     @Test("列車を挿入した場合、フォーカスが足した列車の先頭のセルに移る")
     func insertNewTrainFocusesFirstCell() {
         let actions = makeTimetableEditingActions()
@@ -211,33 +245,13 @@ struct TimetableEditingActionsTests {
 
         actions.insertNewTrain(.before(downTrains[1].id))
 
-        let firstCellOfInsertedTrain = cell(
+        let firstCellOfInsertedTrain = document.route.cellInFirstDownTimetable(
             trainIndex: 1,
             stationIndex: 0,
             kind: .departure
         )
         #expect(downTrains.count == 3)
         #expect(selection.focusedCell == firstCellOfInsertedTrain)
-    }
-
-    private var cellOrder: TimetableCellOrder {
-        .init(
-            stations: stations,
-            trainIDs: downTrains.map(\.id),
-            direction: .down
-        )
-    }
-
-    private func cell(
-        trainIndex: Int,
-        stationIndex: Int,
-        kind: StationTime.TimeKind
-    ) -> TimetableCell {
-        .init(
-            trainID: downTrains[trainIndex].id,
-            stationID: stations[stationIndex].id,
-            kind: kind
-        )
     }
 
     private func makeTimetableEditingActions() -> TimetableEditingActions {

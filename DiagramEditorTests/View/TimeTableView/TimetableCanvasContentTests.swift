@@ -74,4 +74,34 @@ struct TimetableCanvasContentTests {
         )
         #expect(cell == expectedCell)
     }
+
+    @Test(
+        "列見出しの点の場合は点を含む段を返し、列見出しの外の点の場合は nil を返す",
+        arguments: [
+            (CGFloat(0), TimetableCanvasContent.TrainHeaderRow?.some(.number)),
+            (19.9, .number),
+            (20, .trainType),
+            (39.9, .trainType),
+            (40, .name),
+            (149.9, .name),
+            (150, nil),
+        ]
+    )
+    func trainHeaderRow(
+        y: CGFloat,
+        expectedRow: TimetableCanvasContent.TrainHeaderRow?
+    ) {
+        let content = TimetableCanvasContent(
+            grid: .init(
+                stations: [],
+                trains: [],
+                trainTypes: [],
+                direction: .down
+            )
+        )
+
+        let row = content.trainHeaderRow(atY: y)
+
+        #expect(row == expectedRow)
+    }
 }

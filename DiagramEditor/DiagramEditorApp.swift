@@ -20,6 +20,7 @@ struct DiagramEditorApp: App {
                     .environment(\.timetableClipboard, timetableClipboard)
             }
             .commands {
+                StationCommands()
                 TimetableCommands()
                 PrintingCommands()
                 ViewCommands()

@@ -4,7 +4,7 @@ import Testing
 
 @testable import DiagramEditor
 
-struct DiagramTrainDrawerTests {
+struct DiagramTrainHitTesterTests {
     @Test(
         "クリックした位置が線から近い場合はその列車が、遠い場合は nil が選ばれる",
         arguments: [
@@ -29,14 +29,14 @@ struct DiagramTrainDrawerTests {
                 stations[1].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 10)),
             ]
         )
-        let drawer = makeDiagramTrainDrawer(
+        let hitTester = makeHitTester(
             stations: stations,
             trains: [train],
             trainType: trainType,
             minutesBetweenStations: [10]
         )
 
-        let trainID = drawer.trainID(at: point)
+        let trainID = hitTester.trainID(at: point)
 
         let expectedTrainID = isTrainExpected ? train.id : nil
         #expect(trainID == expectedTrainID)
@@ -69,7 +69,7 @@ struct DiagramTrainDrawerTests {
                 stations[2].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 20)),
             ]
         )
-        let drawer = makeDiagramTrainDrawer(
+        let hitTester = makeHitTester(
             stations: stations,
             trains: [selectedTrain, otherTrain],
             trainType: trainType,
@@ -77,7 +77,7 @@ struct DiagramTrainDrawerTests {
         )
         let preferredTrainIDs: Set<Train.ID> = isSelectedTrainPreferred ? [selectedTrain.id] : []
 
-        let target = drawer.hitTarget(
+        let target = hitTester.hitTarget(
             at: CGPoint(x: 6100, y: 120),
             preferring: preferredTrainIDs
         )
@@ -114,14 +114,14 @@ struct DiagramTrainDrawerTests {
                 stations[1].id: .init(handling: .stop, arrival: TrainTime(hour: 10, minute: 10)),
             ]
         )
-        let drawer = makeDiagramTrainDrawer(
+        let hitTester = makeHitTester(
             stations: stations,
             trains: [train],
             trainType: trainType,
             minutesBetweenStations: [10]
         )
 
-        let target = drawer.hitTarget(
+        let target = hitTester.hitTarget(
             at: CGPoint(x: 6100, y: 120),
             preferring: []
         )
@@ -155,14 +155,14 @@ struct DiagramTrainDrawerTests {
                 ),
             ]
         )
-        let drawer = makeDiagramTrainDrawer(
+        let hitTester = makeHitTester(
             stations: stations,
             trains: [train],
             trainType: trainType,
             minutesBetweenStations: [10]
         )
 
-        let cell = drawer.nearestCell(
+        let cell = hitTester.nearestCell(
             to: CGPoint(x: 6148, y: 120),
             ofTrains: [train.id]
         )
@@ -174,53 +174,28 @@ struct DiagramTrainDrawerTests {
         )
         #expect(cell == expectedCell)
 
-        let point = drawer.point(of: expectedCell)
+        let point = hitTester.point(of: expectedCell)
         let expectedPoint = CGPoint(x: 6150, y: 120)
         #expect(point == expectedPoint)
     }
 
-    @Test(
-        "線分を渡した場合、入る点が、始点が範囲内なら始点に、外から入るなら範囲の境界との交点に、範囲を通らないなら nil になる",
-        arguments: [
-            (CGPoint(x: 20, y: 20), CGPoint(x: 80, y: 80), CGPoint?(.init(x: 20, y: 20))),
-            (CGPoint(x: -100, y: 0), CGPoint(x: 100, y: 200), CGPoint?(.init(x: 0, y: 100))),
-            (CGPoint(x: 200, y: 0), CGPoint(x: 300, y: 100), CGPoint?.none),
-        ]
-    )
-    func entryPoint(
-        start: CGPoint,
-        end: CGPoint,
-        expectedPoint: CGPoint?
-    ) {
-        let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
-
-        let point = DiagramTrainDrawer.entryPoint(
-            ofSegmentFrom: start,
-            to: end,
-            into: rect
-        )
-
-        #expect(point == expectedPoint)
-    }
-
-    private func makeDiagramTrainDrawer(
+    private func makeHitTester(
         stations: [Station],
         trains: [Train],
         trainType: TrainType,
         minutesBetweenStations: [Int]
-    ) -> DiagramTrainDrawer {
+    ) -> DiagramTrainHitTester {
         let geometry = DiagramGeometry(
             stations: stations,
             trains: trains,
             trainTypes: [trainType],
             spacing: .init(minutesBetweenStations: minutesBetweenStations)
         )
-        return DiagramTrainDrawer(
+        let trainPlacement = DiagramTrainPlacement(
             geometry: geometry,
             coordinates: .init(scale: .init(horizontal: 10, vertical: 10)),
-            shownDirections: [.down],
-            emphasizedTrainIDs: [],
-            labelVisibility: .allTrains
+            directions: [.down]
         )
+        return .init(trainPlacement: trainPlacement)
     }
 }
