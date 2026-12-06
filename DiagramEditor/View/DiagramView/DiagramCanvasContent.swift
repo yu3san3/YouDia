@@ -27,6 +27,7 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
     private let geometry: DiagramGeometry
     private let coordinates: DiagramCoordinates
     private let trainDrawer: DiagramTrainDrawer
+    private let trainHitTester: DiagramTrainHitTester
     private let textRenderer: CanvasTextRenderer
     private let focusedPoint: CGPoint?
     private let hoveredPoint: CGPoint?
@@ -54,21 +55,26 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         hoveredCell: TimetableCell? = nil
     ) {
         let coordinates = DiagramCoordinates(scale: scale)
-        let trainDrawer = DiagramTrainDrawer(
+        let trainPlacement = DiagramTrainPlacement(
             geometry: geometry,
             coordinates: coordinates,
-            shownDirections: shownDirections,
-            emphasizedTrainIDs: emphasizedTrainIDs,
-            labelVisibility: trainLabelVisibility
+            directions: shownDirections
         )
+        let trainHitTester = DiagramTrainHitTester(trainPlacement: trainPlacement)
 
         self.geometry = geometry
         self.coordinates = coordinates
-        self.trainDrawer = trainDrawer
+        self.trainDrawer = .init(
+            trainPlacement: trainPlacement,
+            lineStyles: geometry.lineStyles,
+            emphasizedTrainIDs: emphasizedTrainIDs,
+            labelVisibility: trainLabelVisibility
+        )
+        self.trainHitTester = trainHitTester
         self.textRenderer = .init(fontSize: Const.fontSize)
-        self.focusedPoint = focusedCell.flatMap(trainDrawer.point)
+        self.focusedPoint = focusedCell.flatMap(trainHitTester.point)
         self.hoveredPoint =
-            hoveredCell == focusedCell ? nil : hoveredCell.flatMap(trainDrawer.point)
+            hoveredCell == focusedCell ? nil : hoveredCell.flatMap(trainHitTester.point)
     }
 
     func draw(
@@ -143,14 +149,14 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         at point: CGPoint,
         preferring preferredTrainIDs: Set<Train.ID>
     ) -> DiagramHitTarget? {
-        trainDrawer.hitTarget(
+        trainHitTester.hitTarget(
             at: point,
             preferring: preferredTrainIDs
         )
     }
 
     func rectToReveal(for cell: TimetableCell) -> CGRect? {
-        let point = trainDrawer.point(of: cell)
+        let point = trainHitTester.point(of: cell)
         return point.map { point in
             CGRect(
                 origin: point,
@@ -167,7 +173,7 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         to point: CGPoint,
         ofTrains trainIDs: Set<Train.ID>
     ) -> TimetableCell? {
-        trainDrawer.nearestCell(
+        trainHitTester.nearestCell(
             to: point,
             ofTrains: trainIDs
         )
@@ -296,11 +302,28 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
         environment: EnvironmentValues
     ) {
         context.setStrokeColor(Const.gridColor.resolve(in: environment).cgColor)
-
         context.setLineDash(
             phase: 0,
             lengths: []
         )
+        strokeStationLines(
+            in: visibleRect,
+            context: context
+        )
+        strokeMinuteLines(
+            in: visibleRect,
+            context: context
+        )
+        context.setLineDash(
+            phase: 0,
+            lengths: []
+        )
+    }
+
+    private func strokeStationLines(
+        in visibleRect: CGRect,
+        context: CGContext
+    ) {
         let stationsByLineWidth = Dictionary(grouping: geometry.stations) { station in
             Self.stationLineWidth(of: station)
         }
@@ -321,7 +344,12 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
             context.setLineWidth(lineWidth)
             context.strokeLineSegments(between: segments)
         }
+    }
 
+    private func strokeMinuteLines(
+        in visibleRect: CGRect,
+        context: CGContext
+    ) {
         let gridTopY = DiagramCoordinates.verticalPadding
         let visibleTopY = max(gridTopY, visibleRect.minY)
         let visibleBottomY = min(
@@ -338,6 +366,7 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
             let spacing = CGFloat(style.intervalMinutes) * scale.horizontal
             guard spacing >= Const.minimumGridSpacing else { continue }
 
+            // 破線の模様が描く範囲によってずれないよう、破線の始まりを起点駅の線から 1 周期ごとの位置に揃える。
             let dashPeriod = style.dash.reduce(0, +)
             let dashAlignedTopY =
                 dashPeriod > 0
@@ -360,10 +389,6 @@ struct DiagramCanvasContent: FrozenHeaderCanvasContent {
             )
             context.strokeLineSegments(between: segments)
         }
-        context.setLineDash(
-            phase: 0,
-            lengths: []
-        )
     }
 }
 

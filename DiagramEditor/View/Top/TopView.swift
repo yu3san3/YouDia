@@ -1,5 +1,5 @@
 //
-//  TopWindowView.swift
+//  TopView.swift
 //  DiagramEditor
 //
 //  Created by 丹羽雄一朗 on 2022/12/03.
@@ -144,11 +144,7 @@ struct TopView: View {
             showTimetableOfSelectedTrains()
         }
         .onChange(of: timetableDirection) {
-            guard layout == .timetable else { return }
-
-            let timetable = selectedTimetableID.flatMap(document.route.timetable(with:))
-            let trainIDs = Set((timetable?.trains(for: timetableDirection) ?? []).map(\.id))
-            editorSelection.selectTrains(editorSelection.trainIDs.intersection(trainIDs))
+            deselectTrainsOutsideShownDirection()
         }
         .focusedSceneValue(\.timetableEditingActions, timetableEditingActions)
         .focusedSceneValue(\.printingActions, printingActions)
@@ -183,8 +179,7 @@ struct TopView: View {
             editorSelection.selectTrains([])
         }
         .onChange(of: document.route) {
-            let existingTrainIDs = Set(document.route.timetables.flatMap(\.allTrains).map(\.id))
-            editorSelection.removeMissingTrains(keeping: existingTrainIDs)
+            deselectRemovedTrains()
         }
         .onAppear {
             if sidebarSelection == nil {
@@ -240,6 +235,19 @@ struct TopView: View {
         timetableDirection = selectedDirection
     }
 
+    private func deselectTrainsOutsideShownDirection() {
+        guard layout == .timetable else { return }
+
+        let timetable = selectedTimetableID.flatMap(document.route.timetable(with:))
+        let trainIDs = Set((timetable?.trains(for: timetableDirection) ?? []).map(\.id))
+        editorSelection.selectTrains(editorSelection.trainIDs.intersection(trainIDs))
+    }
+
+    private func deselectRemovedTrains() {
+        let existingTrainIDs = Set(document.route.timetables.flatMap(\.allTrains).map(\.id))
+        editorSelection.removeMissingTrains(keeping: existingTrainIDs)
+    }
+
     private struct DetailView: View {
         let route: Route
         let sidebarSelection: SidebarSelection?
@@ -291,89 +299,6 @@ struct TopView: View {
                 systemImage: "sidebar.left",
                 description: Text("NoItemsSelectedSubMessage")
             )
-        }
-    }
-
-    private struct TimetableToolbar: ToolbarContent {
-        @Binding var layout: EditorLayout
-        @Binding var timetableDirection: TrainDirection
-
-        let diagramViewState: DiagramViewState
-
-        var body: some ToolbarContent {
-            ToolbarItem {
-                Picker("Layout", selection: $layout) {
-                    ForEach(EditorLayout.allCases, id: \.self) { option in
-                        Label(option.title, systemImage: option.systemImage)
-                            .help(option.title)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            if layout.showsTimetable {
-                ToolbarItem {
-                    Picker("Direction", selection: $timetableDirection) {
-                        Text("Down")
-                            .help("DownTimetable")
-                            .tag(TrainDirection.down)
-
-                        Text("Up")
-                            .help("UpTimetable")
-                            .tag(TrainDirection.up)
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-
-            if layout.showsDiagram {
-                ToolbarItemGroup {
-                    @Bindable var diagramViewState = diagramViewState
-
-                    Toggle(isOn: $diagramViewState.showsDownTrains) {
-                        Label("ShowDownTrains", systemImage: "arrow.down.right")
-                    }
-                    .help("ShowDownTrains")
-
-                    Toggle(isOn: $diagramViewState.showsUpTrains) {
-                        Label("ShowUpTrains", systemImage: "arrow.up.right")
-                    }
-                    .help("ShowUpTrains")
-                }
-
-                #if os(iOS)
-                    // iOS にはメニューバーがないため、拡大・縮小をツールバーに残す。
-                    ToolbarItemGroup {
-                        Button(action: diagramViewState.zoomInHorizontally) {
-                            Label(
-                                "IncreaseWidth",
-                                systemImage: "arrow.left.and.line.vertical.and.arrow.right"
-                            )
-                        }
-
-                        Button(action: diagramViewState.zoomOutHorizontally) {
-                            Label(
-                                "DecreaseWidth",
-                                systemImage: "arrow.right.and.line.vertical.and.arrow.left"
-                            )
-                        }
-
-                        Button(action: diagramViewState.zoomInVertically) {
-                            Label(
-                                "IncreaseHeight",
-                                systemImage: "arrow.up.and.line.horizontal.and.arrow.down"
-                            )
-                        }
-
-                        Button(action: diagramViewState.zoomOutVertically) {
-                            Label(
-                                "DecreaseHeight",
-                                systemImage: "arrow.down.and.line.horizontal.and.arrow.up"
-                            )
-                        }
-                    }
-                #endif
-            }
         }
     }
 }

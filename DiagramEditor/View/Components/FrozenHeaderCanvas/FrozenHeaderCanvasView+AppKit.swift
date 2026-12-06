@@ -67,63 +67,10 @@
             super.init(frame: frameRect)
 
             addSubview(canvasView)
-
-            scrollView.automaticallyAdjustsContentInsets = false
-            scrollView.drawsBackground = false
-            scrollView.contentView.drawsBackground = false
-            scrollView.hasVerticalScroller = true
-            scrollView.autohidesScrollers = true
-            scrollView.documentView = documentView
-            scrollView.contentView.postsBoundsChangedNotifications = true
-            addSubview(scrollView)
-
-            editingTextField.isHidden = true
-            editingTextField.onCommit = { [weak self] move in
-                self?.commitEditing(move: move)
-            }
-            editingTextField.onCancel = { [weak self] in
-                self?.cancelEditing()
-            }
-            addSubview(editingTextField)
-
-            scrollView.addGestureRecognizer(
-                NSMagnificationGestureRecognizer(
-                    target: self,
-                    action: #selector(handleMagnification)
-                )
-            )
-            documentView.onMouseDown = { [weak self] event in self?.handleMouseDown(event) }
-            documentView.onMouseDragged = { [weak self] event in self?.handleMouseDragged(event) }
-            documentView.onMouseUp = { [weak self] event in self?.handleMouseUp(event) }
-
-            addTrackingArea(
-                NSTrackingArea(
-                    rect: .zero,
-                    options: [
-                        .mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect,
-                    ],
-                    owner: self
-                )
-            )
-
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(scrollViewWillStartLiveScroll),
-                name: NSScrollView.willStartLiveScrollNotification,
-                object: scrollView
-            )
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(scrollViewDidEndLiveScroll),
-                name: NSScrollView.didEndLiveScrollNotification,
-                object: scrollView
-            )
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(scrollViewDidScroll),
-                name: NSView.boundsDidChangeNotification,
-                object: scrollView.contentView
-            )
+            setUpScrollView()
+            setUpEditingTextField()
+            setUpPointerTracking()
+            observeScrolling()
         }
 
         @available(*, unavailable)
@@ -182,27 +129,7 @@
             let items = canvasLocation.flatMap { makeContextMenuItems?($0) } ?? []
             guard !items.isEmpty else { return nil }
 
-            let menu = NSMenu()
-            for item in items {
-                switch item {
-                case let .action(title, checkState, perform):
-                    let menuItem = ClosureMenuItem(
-                        title: title,
-                        perform: perform
-                    )
-                    menuItem.state =
-                        switch checkState {
-                        case .off: .off
-                        case .on: .on
-                        case .mixed: .mixed
-                        }
-                    menu.addItem(menuItem)
-
-                case .separator:
-                    menu.addItem(.separator())
-                }
-            }
-            return menu
+            return ClosureMenuItem.menu(of: items)
         }
 
         override func mouseMoved(with event: NSEvent) {
@@ -263,6 +190,71 @@
 
         @objc func paste(_ sender: Any?) {
             pasteboardActions?.paste()
+        }
+
+        private func setUpScrollView() {
+            scrollView.automaticallyAdjustsContentInsets = false
+            scrollView.drawsBackground = false
+            scrollView.contentView.drawsBackground = false
+            scrollView.hasVerticalScroller = true
+            scrollView.autohidesScrollers = true
+            scrollView.documentView = documentView
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            addSubview(scrollView)
+        }
+
+        private func setUpEditingTextField() {
+            editingTextField.isHidden = true
+            editingTextField.onCommit = { [weak self] move in
+                self?.commitEditing(move: move)
+            }
+            editingTextField.onCancel = { [weak self] in
+                self?.cancelEditing()
+            }
+            addSubview(editingTextField)
+        }
+
+        private func setUpPointerTracking() {
+            scrollView.addGestureRecognizer(
+                NSMagnificationGestureRecognizer(
+                    target: self,
+                    action: #selector(handleMagnification)
+                )
+            )
+            documentView.onMouseDown = { [weak self] event in self?.handleMouseDown(event) }
+            documentView.onMouseDragged = { [weak self] event in self?.handleMouseDragged(event) }
+            documentView.onMouseUp = { [weak self] event in self?.handleMouseUp(event) }
+
+            addTrackingArea(
+                NSTrackingArea(
+                    rect: .zero,
+                    options: [
+                        .mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect,
+                    ],
+                    owner: self
+                )
+            )
+        }
+
+        private func observeScrolling() {
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(scrollViewWillStartLiveScroll),
+                name: NSScrollView.willStartLiveScrollNotification,
+                object: scrollView
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(scrollViewDidEndLiveScroll),
+                name: NSScrollView.didEndLiveScrollNotification,
+                object: scrollView
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(scrollViewDidScroll),
+                name: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView
+            )
         }
 
         private func layoutScrollContent(
@@ -524,21 +516,11 @@
                 let layout = currentLayout
             else { return }
 
-            let bodyFrame = layout.visibleBodyFrame
-            let stepX =
-                autoscroll.axes.contains(.horizontal)
-                ? autoscrollStep(
-                    for: lastDragLocation.x,
-                    within: bodyFrame.minX...bodyFrame.maxX,
-                    edgeWidth: autoscroll.edgeWidth
-                ) : 0
-            let stepY =
-                autoscroll.axes.contains(.vertical)
-                ? autoscrollStep(
-                    for: lastDragLocation.y,
-                    within: bodyFrame.minY...bodyFrame.maxY,
-                    edgeWidth: autoscroll.edgeWidth
-                ) : 0
+            let delta = layout.autoscrollDelta(
+                for: autoscroll,
+                pointerLocation: lastDragLocation,
+                step: Const.autoscrollStep
+            )
             let maxOffsetX = max(
                 documentView.frame.width - scrollView.contentView.bounds.width,
                 0
@@ -549,14 +531,14 @@
             )
             let offsetX = min(
                 max(
-                    scrollOffset.x + stepX,
+                    scrollOffset.x + delta.dx,
                     0
                 ),
                 maxOffsetX
             )
             let offsetY = min(
                 max(
-                    scrollOffset.y + stepY,
+                    scrollOffset.y + delta.dy,
                     0
                 ),
                 maxOffsetY
@@ -578,20 +560,6 @@
                     bodyPoint: position.bodyPoint
                 )
             )
-        }
-
-        private func autoscrollStep(
-            for coordinate: CGFloat,
-            within visibleRange: ClosedRange<CGFloat>,
-            edgeWidth: CGFloat
-        ) -> CGFloat {
-            if coordinate < visibleRange.lowerBound + edgeWidth {
-                -Const.autoscrollStep
-            } else if coordinate > visibleRange.upperBound - edgeWidth {
-                Const.autoscrollStep
-            } else {
-                0
-            }
         }
 
         private func stopAutoscroll() {
@@ -723,188 +691,5 @@
         let modifiers: CanvasModifiers
         let clickCount: Int
         var isDragging = false
-    }
-
-    private final class CanvasView: NSView {
-        var content: (any FrozenHeaderCanvasContent)?
-        var environment = EnvironmentValues()
-
-        private let scrollView: NSScrollView
-
-        override var isFlipped: Bool { true }
-
-        init(scrollView: NSScrollView) {
-            self.scrollView = scrollView
-
-            super.init(frame: .zero)
-
-            clipsToBounds = true
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func draw(_ dirtyRect: NSRect) {
-            guard let context = NSGraphicsContext.current?.cgContext else { return }
-
-            let backgroundColor = FrozenHeaderCanvas.backgroundColor.resolve(in: environment)
-            context.setFillColor(backgroundColor.cgColor)
-            context.fill(dirtyRect)
-
-            guard let content else { return }
-
-            FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
-            .draw(
-                content,
-                offset: scrollView.contentView.bounds.origin,
-                context: context,
-                environment: environment
-            )
-        }
-    }
-
-    private final class PointerEventView: NSView {
-        var onMouseDown: ((NSEvent) -> Void)?
-        var onMouseDragged: ((NSEvent) -> Void)?
-        var onMouseUp: ((NSEvent) -> Void)?
-
-        override var isFlipped: Bool { true }
-
-        override func mouseDown(with event: NSEvent) {
-            onMouseDown?(event)
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            onMouseDragged?(event)
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            onMouseUp?(event)
-        }
-    }
-
-    private final class ClosureMenuItem: NSMenuItem {
-        private let perform: () -> Void
-
-        init(
-            title: String,
-            perform: @escaping () -> Void
-        ) {
-            self.perform = perform
-
-            super.init(
-                title: title,
-                action: #selector(performAction),
-                keyEquivalent: ""
-            )
-            target = self
-        }
-
-        @available(*, unavailable)
-        required init(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        @objc private func performAction() {
-            perform()
-        }
-    }
-
-    private final class EditingTextField: NSTextField {
-        var onCommit: ((CanvasEditingField.CommitMove) -> Void)?
-        var onCancel: (() -> Void)?
-
-        init() {
-            super.init(frame: .zero)
-
-            delegate = self
-            alignment = .center
-            focusRingType = .exterior
-            font = .monospacedDigitSystemFont(
-                ofSize: 11,
-                weight: .regular
-            )
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-    }
-
-    extension EditingTextField: NSTextFieldDelegate {
-        func control(
-            _ control: NSControl,
-            textView: NSTextView,
-            doCommandBy commandSelector: Selector
-        ) -> Bool {
-            switch commandSelector {
-            case #selector(NSResponder.insertNewline(_:)):
-                onCommit?(.nextRow)
-            case #selector(NSResponder.insertTab(_:)):
-                onCommit?(.nextColumn)
-            case #selector(NSResponder.insertBacktab(_:)):
-                onCommit?(.previousColumn)
-            case #selector(NSResponder.cancelOperation(_:)):
-                onCancel?()
-            default:
-                return false
-            }
-            return true
-        }
-
-        func controlTextDidEndEditing(_ notification: Notification) {
-            guard !isHidden else { return }
-
-            onCommit?(.none)
-        }
-    }
-
-    extension CanvasModifiers {
-        fileprivate init(_ flags: NSEvent.ModifierFlags) {
-            var modifiers: CanvasModifiers = []
-            if flags.contains(.shift) { modifiers.insert(.shift) }
-            if flags.contains(.command) { modifiers.insert(.command) }
-            if flags.contains(.option) { modifiers.insert(.option) }
-            if flags.contains(.control) { modifiers.insert(.control) }
-            self = modifiers
-        }
-    }
-
-    extension CanvasKeyPress {
-        private static let escapeKeyCode: UInt16 = 53
-
-        fileprivate init?(_ event: NSEvent) {
-            let key: Key
-            switch event.specialKey {
-            case .upArrow: key = .upArrow
-            case .downArrow: key = .downArrow
-            case .leftArrow: key = .leftArrow
-            case .rightArrow: key = .rightArrow
-            case .carriageReturn, .enter: key = .returnKey
-            case .tab: key = .tab
-            case .backTab: key = .tab
-            case .delete, .deleteForward: key = .delete
-            case nil:
-                if event.keyCode == Self.escapeKeyCode {
-                    key = .escape
-                } else if let character = event.charactersIgnoringModifiers?.first {
-                    key = .character(character)
-                } else {
-                    return nil
-                }
-            default:
-                return nil
-            }
-            self.init(
-                key: key,
-                modifiers: .init(event.modifierFlags)
-            )
-        }
     }
 #endif

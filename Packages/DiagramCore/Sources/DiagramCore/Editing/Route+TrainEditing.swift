@@ -99,7 +99,6 @@ extension Route {
         return duplicateIDs
     }
 
-    ///
     /// 時刻は、`sourceStations` の駅をこの路線の駅へ、同じ ID か同じ名前で対応させて移す。同じ名前の駅が複数あるときは、出現の順番どうしで対応させる。対応する駅が無い時刻は捨てる。種別がこの路線に無い列車は、最初の種別にする。時刻は `shiftMinutes` 分ずらす。
     @discardableResult
     public mutating func pasteTrains(
@@ -115,18 +114,7 @@ extension Route {
         else { throw RouteEditingError.trainTypeNotFound }
 
         let targetStationIDs = Set(stations.map(\.id))
-        let targetStationIDsByName = Dictionary(grouping: stations, by: \.name)
-            .mapValues { $0.map(\.id) }
-        var sourceOccurrenceCountByName: [String: Int] = [:]
-        var targetStationIDBySourceID: [Station.ID: Station.ID] = [:]
-        for sourceStation in sourceStations {
-            let occurrence = sourceOccurrenceCountByName[sourceStation.name, default: 0]
-            sourceOccurrenceCountByName[sourceStation.name] = occurrence + 1
-            let sameNameTargetStationIDs = targetStationIDsByName[sourceStation.name] ?? []
-            if sameNameTargetStationIDs.indices.contains(occurrence) {
-                targetStationIDBySourceID[sourceStation.id] = sameNameTargetStationIDs[occurrence]
-            }
-        }
+        let targetStationIDBySourceID = sameNameStationIDBySourceID(of: sourceStations)
 
         let pastedTrains = trains.map { sourceTrain in
             var train = Train(
@@ -159,5 +147,23 @@ extension Route {
             in: timetableID
         )
         return pastedTrains.map(\.id)
+    }
+
+    private func sameNameStationIDBySourceID(
+        of sourceStations: [Station]
+    ) -> [Station.ID: Station.ID] {
+        let targetStationIDsByName = Dictionary(grouping: stations, by: \.name)
+            .mapValues { $0.map(\.id) }
+        var sourceOccurrenceCountByName: [String: Int] = [:]
+        var targetStationIDBySourceID: [Station.ID: Station.ID] = [:]
+        for sourceStation in sourceStations {
+            let occurrence = sourceOccurrenceCountByName[sourceStation.name, default: 0]
+            sourceOccurrenceCountByName[sourceStation.name] = occurrence + 1
+            let sameNameTargetStationIDs = targetStationIDsByName[sourceStation.name] ?? []
+            if sameNameTargetStationIDs.indices.contains(occurrence) {
+                targetStationIDBySourceID[sourceStation.id] = sameNameTargetStationIDs[occurrence]
+            }
+        }
+        return targetStationIDBySourceID
     }
 }

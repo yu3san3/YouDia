@@ -15,6 +15,15 @@
         var onPointerEvent: ((CanvasPointerEvent) -> Void)?
         var onHover: ((CanvasLocation?) -> Void)?
 
+        private var currentLayout: FrozenHeaderLayout? {
+            canvasView.content.map { content in
+                FrozenHeaderLayout(
+                    viewSize: bounds.size,
+                    content: content
+                )
+            }
+        }
+
         init(
             frame: CGRect,
             scrollPosition: CanvasScrollPosition,
@@ -28,29 +37,8 @@
 
             canvasView.contentMode = .redraw
             addSubview(canvasView)
-
-            scrollView.backgroundColor = .clear
-            scrollView.contentInsetAdjustmentBehavior = .never
-            scrollView.delegate = self
-            scrollView.addGestureRecognizer(
-                UIPinchGestureRecognizer(
-                    target: self,
-                    action: #selector(handlePinch)
-                )
-            )
-            scrollView.addGestureRecognizer(
-                UITapGestureRecognizer(
-                    target: self,
-                    action: #selector(handleTap)
-                )
-            )
-            scrollView.addGestureRecognizer(
-                UIHoverGestureRecognizer(
-                    target: self,
-                    action: #selector(handleHover)
-                )
-            )
-            addSubview(scrollView)
+            setUpScrollView()
+            setUpPointerTracking()
         }
 
         @available(*, unavailable)
@@ -93,17 +81,41 @@
             revealRequest = newRevealRequest
             guard
                 let newRevealRequest,
-                let content = canvasView.content
+                let layout = currentLayout
             else { return }
 
-            let layout = FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
             scrollView.contentOffset = layout.offset(
                 revealing: newRevealRequest.bodyRect,
                 placement: newRevealRequest.placement,
                 from: scrollView.contentOffset
+            )
+        }
+
+        private func setUpScrollView() {
+            scrollView.backgroundColor = .clear
+            scrollView.contentInsetAdjustmentBehavior = .never
+            scrollView.delegate = self
+            addSubview(scrollView)
+        }
+
+        private func setUpPointerTracking() {
+            scrollView.addGestureRecognizer(
+                UIPinchGestureRecognizer(
+                    target: self,
+                    action: #selector(handlePinch)
+                )
+            )
+            scrollView.addGestureRecognizer(
+                UITapGestureRecognizer(
+                    target: self,
+                    action: #selector(handleTap)
+                )
+            )
+            scrollView.addGestureRecognizer(
+                UIHoverGestureRecognizer(
+                    target: self,
+                    action: #selector(handleHover)
+                )
             )
         }
 
@@ -113,13 +125,9 @@
         ) {
             canvasView.setNeedsDisplay()
 
-            guard let content = canvasView.content else { return }
+            guard let layout = currentLayout else { return }
 
             let previousOffset = scrollView.contentOffset
-            let layout = FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
             scrollView.showsHorizontalScrollIndicator = !layout.loopsHorizontally
             scrollView.contentSize = layout.scrollContentSize
 
@@ -148,12 +156,8 @@
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            if let content = canvasView.content {
+            if let layout = currentLayout {
                 let offset = scrollView.contentOffset
-                let layout = FrozenHeaderLayout(
-                    viewSize: bounds.size,
-                    content: content
-                )
                 let normalizedOffset = layout.normalizedOffset(offset)
                 if normalizedOffset != offset {
                     scrollView.contentOffset = normalizedOffset
@@ -202,55 +206,9 @@
         }
 
         private func canvasLocation(at location: CGPoint) -> CanvasLocation? {
-            guard let content = canvasView.content else { return nil }
-
-            return FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
-            .canvasLocation(
+            currentLayout?.canvasLocation(
                 at: location,
                 offset: scrollView.contentOffset
-            )
-        }
-    }
-
-    private final class CanvasView: UIView {
-        var content: (any FrozenHeaderCanvasContent)?
-        var environment = EnvironmentValues()
-
-        private let scrollView: UIScrollView
-
-        init(scrollView: UIScrollView) {
-            self.scrollView = scrollView
-
-            super.init(frame: .zero)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func draw(_ rect: CGRect) {
-            let context = UIGraphicsGetCurrentContext()
-            guard let context else { return }
-
-            let backgroundColor = FrozenHeaderCanvas.backgroundColor.resolve(in: environment)
-            context.setFillColor(backgroundColor.cgColor)
-            context.fill(rect)
-
-            guard let content else { return }
-
-            FrozenHeaderLayout(
-                viewSize: bounds.size,
-                content: content
-            )
-            .draw(
-                content,
-                offset: scrollView.contentOffset,
-                context: context,
-                environment: environment
             )
         }
     }

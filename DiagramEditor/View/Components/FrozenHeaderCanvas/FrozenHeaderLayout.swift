@@ -234,6 +234,35 @@ struct FrozenHeaderLayout {
         return normalizedOffset(clampedOffset(newOffset))
     }
 
+    /// `pointerLocation` は表示領域の座標。
+    func autoscrollDelta(
+        for autoscroll: CanvasAutoscroll,
+        pointerLocation: CGPoint,
+        step: CGFloat
+    ) -> CGVector {
+        let bodyFrame = visibleBodyFrame
+        let deltaX =
+            autoscroll.axes.contains(.horizontal)
+            ? Self.autoscrollDelta(
+                at: pointerLocation.x,
+                within: bodyFrame.minX...bodyFrame.maxX,
+                edgeWidth: autoscroll.edgeWidth,
+                step: step
+            ) : 0
+        let deltaY =
+            autoscroll.axes.contains(.vertical)
+            ? Self.autoscrollDelta(
+                at: pointerLocation.y,
+                within: bodyFrame.minY...bodyFrame.maxY,
+                edgeWidth: autoscroll.edgeWidth,
+                step: step
+            ) : 0
+        return .init(
+            dx: deltaX,
+            dy: deltaY
+        )
+    }
+
     /// `context` は表示領域の左上を原点とし、y 軸を下向きにしておく。
     func draw(
         _ content: some FrozenHeaderCanvasContent,
@@ -304,6 +333,21 @@ struct FrozenHeaderLayout {
         visibleWidth: CGFloat
     ) -> CGFloat {
         (visibleWidth / period).rounded(.up) + 2
+    }
+
+    private static func autoscrollDelta(
+        at coordinate: CGFloat,
+        within visibleRange: ClosedRange<CGFloat>,
+        edgeWidth: CGFloat,
+        step: CGFloat
+    ) -> CGFloat {
+        if coordinate < visibleRange.lowerBound + edgeWidth {
+            -step
+        } else if coordinate > visibleRange.upperBound - edgeWidth {
+            step
+        } else {
+            0
+        }
     }
 
     private static func positiveRemainder(
